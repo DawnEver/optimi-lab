@@ -73,6 +73,20 @@ def test_invalid_fitted_dimensions_are_refused():
         FittedScreen((0,), [0.0], [1.0], [1.0, 2.0], 0.0, 0.5)
 
 
+def test_constructor_normalizes_columns_and_owns_read_only_float_vectors() -> None:
+    columns = [2]
+    mean, scale, weights = np.array([5]), np.array([2]), np.array([3])
+    screen = FittedScreen(columns=columns, mean=mean, scale=scale, weights=weights, bias=0.0, threshold=0.5)
+
+    columns[0] = 0
+    mean[0] = scale[0] = weights[0] = 1
+    assert screen.columns == (2,)
+    for vector, expected in ((screen.mean, [5.0]), (screen.scale, [2.0]), (screen.weights, [3.0])):
+        np.testing.assert_array_equal(vector, expected)
+        assert vector.dtype == np.dtype(float)
+        assert not vector.flags.writeable
+
+
 def test_threshold_is_the_lower_quantile_of_positive_training_probabilities(tmp_path):
     features = np.column_stack((np.arange(8), np.ones(8), np.zeros(8)))
     labels = np.array([0, 0, 0, 0, 1, 1, 1, 1])

@@ -2,7 +2,7 @@
 
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,6 +10,7 @@ import numpy as np
 from lab_commons.outcomes import Evidence, Status
 from learn_lab.models.classifier import LogisticRegression
 from learn_lab.validity import BoxEnvelope
+from numpy.typing import ArrayLike
 
 from optimi_lab.core import refuse
 from optimi_lab.oracle import Result
@@ -44,11 +45,19 @@ class RandomScreen:
         return choices
 
 
-def _columns(indices) -> tuple[int, ...]:
+def _columns(indices: Iterable[int]) -> tuple[int, ...]:
     columns = tuple(indices)
     if not columns or any(type(i) is not int or not 0 <= i < 3 for i in columns) or len(set(columns)) != len(columns):
         refuse('screening columns select distinct context features from 0, 1, 2')
     return columns
+
+
+def _screen_vector(value: ArrayLike, name: str, width: int) -> np.ndarray:
+    vector = np.array(value, dtype=float, copy=True)
+    if vector.shape != (width,) or not np.isfinite(vector).all():
+        refuse(f'screening {name} needs one finite value per selected feature')
+    vector.setflags(write=False)
+    return vector
 
 
 def context_features(context, objectives, feasible, points) -> np.ndarray:
@@ -75,9 +84,7 @@ def context_features(context, objectives, feasible, points) -> np.ndarray:
 
 
 @dataclass(frozen=True)
-class FittedScreen:
-    """The fitted binary log-odds on standardized feature columns and the training-only decision threshold."""
-
+class _FittedScreenFields:
     columns: tuple[int, ...]
     mean: np.ndarray
     scale: np.ndarray
@@ -85,16 +92,28 @@ class FittedScreen:
     bias: float
     threshold: float
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, 'columns', _columns(self.columns))
-        for name in ('mean', 'scale', 'weights'):
-            value = np.array(getattr(self, name), dtype=float, copy=True)
-            if value.shape != (len(self.columns),) or not np.isfinite(value).all():
-                refuse(f'screening {name} needs one finite value per selected feature')
-            value.flags.writeable = False
-            object.__setattr__(self, name, value)
-        if np.any(self.scale <= 0) or not np.isfinite(self.bias) or not 0 <= self.threshold <= 1:
+
+@dataclass(frozen=True, init=False)
+class FittedScreen(_FittedScreenFields):
+    """The fitted binary log-odds on standardized feature columns and the training-only decision threshold."""
+
+    def __init__(  # noqa: PLR0917 -- keep the public dataclass's positional parameters.
+        self,
+        columns: Iterable[int],
+        mean: ArrayLike,
+        scale: ArrayLike,
+        weights: ArrayLike,
+        bias: float,
+        threshold: float,
+    ) -> None:
+        selected = _columns(columns)
+        width = len(selected)
+        center = _screen_vector(mean, 'mean', width)
+        spread = _screen_vector(scale, 'scale', width)
+        coefficients = _screen_vector(weights, 'weights', width)
+        if np.any(spread <= 0) or not np.isfinite(bias) or not 0 <= threshold <= 1:
             refuse('screening scales must be positive, bias finite and threshold a probability')
+        _FittedScreenFields.__init__(self, selected, center, spread, coefficients, bias, threshold)
 
     @classmethod
     def fit(cls, features, labels, *, columns=(0, 1, 2), recall=0.9, l2=1.0):
