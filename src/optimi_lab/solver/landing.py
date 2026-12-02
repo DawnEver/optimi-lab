@@ -6,6 +6,8 @@ import numpy as np
 
 from optimi_lab.problem import Explicit, Linear, Problem, Relation
 
+__all__ = ['refine']
+
 type Point = np.ndarray
 type Projection = Callable[[Point], Point | None]
 
