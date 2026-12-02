@@ -251,6 +251,21 @@ _MECHANISMS: Final[dict[str, tuple[str, ...]]] = {
     'STRAY-FILE-REFUSED': (_CODEPLACE, _PYPROJECT, _HOOKS),
     'SPLIT-BY-CONCEPT': ('tests/architecture/test_modules_are_split_by_concept.py',),
     'TRACKED-CITES-NO-EPHEMERAL': ('tests/architecture/test_tracked_files_do_not_cite_ephemeral_paths.py',),
+    'EVIDENCE-OUTLIVES-OUTPUT': ('tests/architecture/test_tracked_files_do_not_cite_ephemeral_paths.py',),
+    'WORKTREES-DO-NOT-NEST': ('tests/architecture/test_every_project_file_has_one_source.py',),
+    'GITHUB-TESTS-ON-ACTIONS': ('.github/workflows/ci.yml', 'tests/architecture/test_the_ci_workflow_is_rendered.py'),
+    'ENV-IS-READ-ONCE': (_PYPROJECT, 'uv.lock'),
+    'CONFIG-VALUES-CARRY-UNITS': ('tests/architecture/test_config_keys_carry_no_unit.py',),
+    # The installed guard routes issue writes through the locked forge's issuetracked validator.
+    **dict.fromkeys(
+        (
+            'INTEGRATOR-PLANS-AND-DECIDES',
+            'PRIOR-DECISIONS-FIRST',
+            'ONE-TASK-ONE-OWNER-FAN-OUT',
+            'CLOSE-ON-VERIFIED-ORIGIN',
+        ),
+        (_GUARD, _GUARD_RULES, 'uv.lock'),
+    ),
     # ADOPTED 2026-10-01 with the forge's status and issue doors. This repo's ONE verdict command is
     # the `verify:` recipe, `python -m dev_lab.dev.verify`, which posts `lab/gate` on a clean HEAD
     # and nothing for INCONCLUSIVE; the Makefile base requires that exact line, so a recipe that grew
@@ -387,7 +402,16 @@ _MECHANISMS: Final[dict[str, tuple[str, ...]]] = {
     # These decisions belong to the shared forge, not a local replacement. The
     # configured integration and installed admission hooks route publication there.
     **dict.fromkeys(
-        ('ONE-SESSION-ONE-PR', 'NO-STACKED-PRS', 'DOCS-ONLY-CARRIES', 'PR-REVIEW-IS-ONE-SHOT-ADVICE'),
+        (
+            'ONE-PR-PER-TASK',
+            'ONE-BRANCH-ONE-OWNER',
+            'EVIDENCE-AT-HEAD',
+            'D323-REVIEWER',
+            'BREAK-GLASS-NEEDS-EVIDENCE',
+            'NO-STACKED-PRS',
+            'DOCS-ONLY-CARRIES',
+            'PR-REVIEW-IS-ONE-SHOT-ADVICE',
+        ),
         (_PYPROJECT, _HOOKS, _ADMISSION),
     ),
     'MERGE-OR-DELETE': (_PYPROJECT, _ORIGIN),
@@ -442,12 +466,10 @@ _ABSENT: Final = frozenset({
     # ADMITTED 2026-11-26 (user ruling 2026-11-26), each with no subject here or no consumer body yet:
     # No `tests/baselines.lock`: this library records no baseline in a run store; a metric is checked closed-form.
     'BASELINE-REWRITE-QUOTED',
-    # The scan is dev-lab's own; no consumer body runs it here. This repo's one family duration is a quantity
-    # (`max_age = "3 d"` in layout.toml); `timeout = 300` is pytest-timeout's own key, not a family one.
-    'CONFIG-VALUES-CARRY-UNITS',
-    # Measured 2026-11-26: zero `os.environ` / `getenv` reads under src/, tests/ and scripts/, and no
-    # `[tool.dev_lab.env]` declared; the rule is opt-in and has nothing to refuse here.
-    'ENV-IS-READ-ONCE',
+    # The library has no host role serving a login poller.
+    'ONE-LOGIN-POLLER',
+    # This library declares no synced data folder; an empty sharefolder scan is not evidence.
+    'SHARE-FOLDER-HOLDS-DATA',
     # No host file and no host role are declared by this library: there is no route between machines to refuse.
     'MACHINES-MEET-ONLY-THROUGH-THE-FORGE',
     # No crate: this repo holds no `Cargo.toml`, so no head can add one and no port is priced here.
@@ -539,6 +561,8 @@ _ABSENT: Final = frozenset({
 #: review"): the dev-lab relock brought fifteen rules. Four were adopted with mechanisms (NO-BACKUP-COPIES,
 #: ONE-FORMAT-PER-NEED, LEDGER-WRITES-THROUGH-ITS-DOOR, RED-INTEGRATION-MERGES); the eleven above are admitted
 #: with their reasons rather than left in neither set.
+#: The Python 3.14 relock adds two rules with no local subject (poller, synced folder);
+#: the live environment-read check and the config-key scan close two former gaps.
 _ABSENT_CEILING: Final = 19
 
 
