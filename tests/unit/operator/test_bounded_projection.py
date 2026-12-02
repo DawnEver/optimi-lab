@@ -48,3 +48,23 @@ def test_nearby_incompatible_targets_do_not_skip_the_band_objective() -> None:
     )
     assert answer.feasible
     assert answer.x[0] == pytest.approx(0.400002, abs=1e-10)
+
+
+@pytest.mark.parametrize(('slope', 'expected'), [(1.5, 1 / 1.5), (3.0, None)])
+def test_affine_halfspace_stays_hard_when_targets_relax(slope: float, expected: float | None) -> None:
+    answer = operator.bounded_projection(
+        np.eye(1),
+        np.array([-4.0]),
+        rows=np.ones((2, 1)),
+        rhs=np.array([0.0, 1.5]),
+        tolerance=np.ones(2),
+        lower=np.array([-2.0]),
+        upper=np.array([2.0]),
+        a_in=np.array([[slope]]),
+        b_in=np.ones(1),
+    )
+    if expected is None:
+        assert not answer.feasible
+    else:
+        assert answer.feasible
+        assert answer.x[0] == pytest.approx(expected)
