@@ -8,8 +8,26 @@ from lab_commons.outcomes import Cell, Status
 
 from optimi_lab.core import Refusal
 from optimi_lab.oracle import Action, Capability, Result
-from optimi_lab.policy.screening import FittedScreen, ScreeningRule, context_features
+from optimi_lab.policy.screening import FittedScreen, RandomScreen, ScreeningRule, context_features
 from optimi_lab.problem import Objective, Problem, Real, Space
+
+
+def test_random_screen_samples_without_replacement_only_after_a_told_batch():
+    seed = 17
+    screen = RandomScreen(keep=0.21, seed=seed)
+    expected = np.random.default_rng(seed)
+    points = np.arange(6).reshape(-1, 1)
+    np.testing.assert_equal(screen(points, ()), np.zeros(6))
+    # The control deliberately never reads the told rows' contents.
+    told = (object(),)
+    for _ in range(4):
+        assert set(np.flatnonzero(screen(points, told) == 0)) == set(expected.permutation(6)[:2])
+    assert screen.asked == 24
+    assert screen.forced == screen.malformed == 0
+    assert screen.routed == {0: 14, -1: 16}
+    assert screen(points[:0], told).size == 0
+    assert np.count_nonzero(RandomScreen(keep=0, seed=seed)(points, told) == 0) == 1
+    assert np.all(RandomScreen(keep=1, seed=seed)(points, told) == 0)
 
 
 def test_context_features_use_distance_weighted_neighbors_and_minimized_objectives():
