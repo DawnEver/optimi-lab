@@ -1,4 +1,4 @@
-"""CONFIG-VALUES-CARRY-UNITS on this tree's TOML, documented TOML and declared Python schemas."""
+"""CONFIG-VALUES-CARRY-UNITS on optimi-lab's tracked TOML, documented TOML and declared Python schemas."""
 
 from pathlib import Path
 
