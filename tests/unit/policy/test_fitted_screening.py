@@ -4,8 +4,12 @@ import json
 
 import numpy as np
 import pytest
+from lab_commons.outcomes import Cell, Status
 
-from optimi_lab.policy.screening import FittedScreen, context_features
+from optimi_lab.core import Refusal
+from optimi_lab.oracle import Action, Capability, Result
+from optimi_lab.policy.screening import FittedScreen, ScreeningRule, context_features
+from optimi_lab.problem import Objective, Problem, Real, Space
 
 
 def test_context_features_use_distance_weighted_neighbors_and_minimized_objectives():
@@ -27,3 +31,36 @@ def test_binary_l2_scale_matches_the_analytic_solution_and_survives_json():
     expected = 1 / (1 + np.exp([1.0, -1.0]))
     np.testing.assert_allclose(restored.probability(features), expected, atol=1e-5)
     assert restored.threshold == pytest.approx(expected[1], abs=1e-5)
+
+
+def test_a_sixth_distant_infeasible_neighbor_does_not_change_feasibility_share():
+    x = np.arange(6).reshape(-1, 1)
+    ok = np.array([True] * 5 + [False])
+    assert context_features(x, x, ok, [[0.0]])[0, 0] == pytest.approx(1.0)
+
+
+def test_maximization_is_oriented_before_screening_and_a_survivor_needs_no_override():
+    problem = Problem(Space((Real('x', 0.0, 1.0),)), (Objective('reward', sense='maximize'),))
+    capability = Capability(outputs=('reward',))
+    rows = tuple(
+        Result(Action.of(problem, capability, {'x': x}), Cell(Status.OK, values={'reward': x})) for x in (0.0, 1.0)
+    )
+    router = ScreeningRule(problem, FittedScreen((1,), [0.0], [1.0], [5.0], 0.0, 0.25))
+    np.testing.assert_equal(router(np.array([[0.01], [0.99]]), rows), [-1, 0])
+    assert router.forced == 0
+
+
+def test_invalid_fitted_dimensions_are_refused():
+    with pytest.raises(Refusal, match='one finite value'):
+        FittedScreen((0,), [0.0], [1.0], [1.0, 2.0], 0.0, 0.5)
+
+
+def test_threshold_is_the_lower_quantile_of_positive_training_probabilities(tmp_path):
+    features = np.column_stack((np.arange(8), np.ones(8), np.zeros(8)))
+    labels = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+    fitted = FittedScreen.fit(features, labels, recall=0.5)
+    positive = np.sort(fitted.probability(features)[labels == 1])
+    assert fitted.threshold == pytest.approx(positive[1])
+    path = tmp_path / 'policy.json'
+    path.write_text(json.dumps(fitted.as_dict()), encoding='utf-8')
+    np.testing.assert_array_equal(FittedScreen.from_file(path).probability(features), fitted.probability(features))

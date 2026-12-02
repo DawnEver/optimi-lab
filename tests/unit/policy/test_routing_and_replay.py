@@ -13,6 +13,7 @@ from optimi_lab.core.errors import Refusal
 from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.policy import Batches, DecidedReplay, RouteChoice, RoutingPolicy, ScreeningOracle, VariationPolicy
 from optimi_lab.policy.routing import INACTIVE, natural
+from optimi_lab.policy.screening import FittedScreen, ScreeningRule
 from optimi_lab.problem import Integer, Objective, Problem, Real, Space, When
 
 PROBLEM = Problem(Space((Real('x', 0.0, 1.0), Real('y', 0.0, 1.0))), (Objective('f'), Objective('g')))
@@ -71,6 +72,24 @@ class Scripted:
 def test_the_screened_choice_is_minus_one_and_the_toy_is_a_screening_oracle() -> None:
     assert RouteChoice.SCREENED == -1
     assert isinstance(Toy(), ScreeningOracle)
+
+
+def test_fitted_screen_routes_through_the_existing_policy_and_forces_the_best_survivor(tmp_path: Path) -> None:
+    screen = FittedScreen((2,), [0.0], [1.0], [1.0], 0.0, 1.0)
+    router = ScreeningRule(PROBLEM, screen)
+    empty = np.empty((0, 2))
+    assert router(empty, ()).size == 0
+    np.testing.assert_equal(router(np.zeros((2, 2)), ()), [0, 0])
+    first = _action(0.0, 0.0)
+    near, far = _action(0.01, 0.02), _action(0.8, 0.9)
+    toy = Toy()
+    policy = RoutingPolicy(Scripted([[first], [near, far]]), toy, PROBLEM, Record(tmp_path / 'r.jsonl'), router)
+    policy.tell([toy.answer(a) for a in policy.ask(2)])
+    kept = policy.ask(2)
+    assert [a.identity.key for a in kept] == [far.identity.key]
+    policy.tell([toy.answer(kept[0])])
+    assert (router.asked, router.forced) == (2, 1)
+    assert router.routed == {0: 3, RouteChoice.SCREENED: 1}
 
 
 def test_the_batch_budget_counts_tells_not_fresh_evaluations() -> None:
