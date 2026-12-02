@@ -25,6 +25,7 @@ from lab_commons.outcomes import Status
 from optimi_lab.core import refuse
 from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.problem import Field, Problem, Real
+from optimi_lab.solver.landing import refine
 from optimi_lab.solver.scoring import Scalarise, require_one_score, score_rows
 from optimi_lab.solver.settings import build
 
@@ -35,7 +36,12 @@ Search = Generator[np.ndarray, tuple[np.ndarray, np.ndarray]]
 
 
 class SequentialSolver(ABC):
-    """Drive the generator :meth:`_search` from ``start`` (unit cube; None: the center)."""
+    """Drive the generator from ``start`` (unit cube; None: the center).
+
+    With ``landing=True``, reserve evaluations for nearby design bounds and box faces after the walk.
+    Reach is the distance to the nearest other sampled point in normalized max-norm. Only feasible,
+    non-worsening probes replace the incumbent. Off by default to preserve the solver trajectory.
+    """
 
     def __init__(
         self,
@@ -45,6 +51,7 @@ class SequentialSolver(ABC):
         start: np.ndarray | None = None,
         scalarise: Scalarise | None = None,
         max_evaluations: int | None = None,
+        landing: bool = False,
         seed: int = 0,
     ) -> None:
         require_one_score(problem, scalarise, type(self).__name__)
@@ -60,7 +67,12 @@ class SequentialSolver(ABC):
         self._finished = False
         self.best: tuple[np.ndarray, float] | None = None
         self._search_steps = self._search()
+        if landing:
+            self._search_steps = refine(self._search_steps, problem, self._max, lambda: self.best, self._retain)
         self._load(next(self._search_steps))
+
+    def _retain(self, point: np.ndarray, score: float) -> None:
+        self.best = (point.copy(), score)
 
     def _load(self, points: np.ndarray) -> None:
         self._points = np.atleast_2d(points)
@@ -91,7 +103,7 @@ class SequentialSolver(ABC):
         self._evaluated += len(ordered)
         for point, score, shortfall in zip(self._points, scores, violation, strict=True):
             if shortfall == 0.0 and (self.best is None or score < self.best[1]):
-                self.best = (point.copy(), float(score))
+                self._retain(point, float(score))
         try:
             self._load(self._search_steps.send((scores, violation)))
         except StopIteration:

@@ -14,7 +14,7 @@ from scipy.optimize import minimize, rosen
 
 from optimi_lab.core import Refusal, SampleSpec
 from optimi_lab.oracle import Capability, from_function
-from optimi_lab.problem import BlackBox, Integer, Objective, Problem, Real, Space
+from optimi_lab.problem import BlackBox, Explicit, Integer, Linear, Objective, Problem, Real, Space
 from optimi_lab.solver import CMAES, MADS, NelderMead, bobyqa, cmaes, ga, mads, map_elites, nelder_mead
 from optimi_lab.solver.map_elites import Descriptor
 
@@ -22,6 +22,45 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'benchmarks'))
 from catalogue import drive
 
 CENTER = np.array([0.3, 0.7, 0.55])
+
+
+@pytest.mark.parametrize('kind', ['linear', 'explicit', 'box', 'worse', 'infeasible', 'tie'])
+def test_local_landing_uses_measured_spacing_and_preserves_its_budget(kind):
+    floor = 1.0
+    restrictions = {
+        'linear': (Linear('interval', {'x': 1.0}, lo=floor, hi=9.0),),
+        'explicit': (Explicit('square', lambda d: d['x'] ** 2, '>=', floor),),
+        'infeasible': (BlackBox('g', '<=', 0.5),),
+    }
+    problem = Problem(Space((Real('x', 0.0, 10.0),)), (Objective('f'),), constraints=restrictions.get(kind, ()))
+    visits = []
+
+    def evaluate(action):
+        x = action.design['x']
+        visits.append(x)
+        score = abs(x - 1.5) if kind == 'worse' else x
+        return {'f': 0.0 if kind == 'tie' else score, 'g': float(x == 0.0)}
+
+    oracle = from_function(evaluate, Capability(outputs=('f', 'g')))
+    budget = 4
+    solver = mads(problem, oracle.capability, start=np.array([0.15]), tol=0.2, max_evaluations=budget, landing=True)
+    drive(solver, oracle, budget + 3)
+    expected = {'linear': floor, 'explicit': floor, 'box': 0.0, 'worse': 1.5, 'infeasible': 1.5, 'tie': 0.0}[kind]
+    assert solver.best[0][0] * 10.0 == pytest.approx(expected)
+    assert len(set(visits)) == len(visits) <= budget
+    assert all(x < 9.0 for x in visits)
+    if kind in {'worse', 'infeasible'}:
+        assert 0.0 in visits
+
+
+def test_landing_truncates_a_poll_larger_than_its_remaining_budget():
+    problem, oracle = _bowl_problem()
+    budget = 3
+    solver = mads(problem, oracle.capability, start=CENTER, tol=1e-5, max_evaluations=budget, landing=True)
+    results = drive(solver, oracle, budget * 3)
+    assert len(results) <= budget
+    assert solver.done
+    np.testing.assert_equal(solver.best[0], CENTER)
 
 
 def _bowl_problem(width: int = 3) -> tuple[Problem, object]:
