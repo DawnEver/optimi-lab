@@ -213,6 +213,9 @@ PLACEMENT: Final[dict[str, Placement]] = {
     'tests/architecture/test_tracked_files_do_not_cite_ephemeral_paths.py': Placement(
         STAYS, 'Thin binder: this checkout and its measured text-file floor; the scanner and control are shared.'
     ),
+    'tests/architecture/test_config_keys_carry_no_unit.py': Placement(
+        STAYS, 'This checkout owns its tracked TOML, Markdown and Python scan floors; the unit-key scanner is shared.'
+    ),
     # ------------------------------------------------------------------ scripts/
     'scripts/deny_rules.py': Placement(
         STAYS,
@@ -541,7 +544,8 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'ISSUE-IS-INTENT, and again 2026-10-03 after WORKTREES-STAY-INSIDE and PROJECT-FILES-HAVE-ONE-SOURCE, '
         '2026-10-04 after NO-REFLECTION, and again that day after ONE-BRANCH-PER-SESSION, 2026-10-05 after '
         'AUTO-MODE-RUNS-THE-DOORS, 2026-10-07 after MERGE-DEVIATIONS-NAMED was admitted as a gap, 2026-10-09 '
-        'after lab-commons 2cca293, and 2026-10-23 after current dev-lab rule adoption: '
+        'after lab-commons 2cca293. Re-measured 2026-12-02 after mapping the Python 3.14 lock rules: '
+        'own=209 hits=3 -> 1.44%, up from '
         'own=186 hits=3 -> 1.61% on 2026-11-26 after the relock`s fifteen rules were adopted or admitted, up from own=168 hits=3 -> 1.79% earlier that day (ONLY-VERSION-TAGS and DECLARED-LAYOUT adopted with the layout allow-list), up from own=166 hits=3 -> 1.81% the same day (MONTHLY-PLANS-CARRIED retired by the kit), down from own=168 hits=3 -> 1.79% on 2026-11-22 (the dev-lab 6f785fe7 relock: WORKTREE-NAMES-ITS-TASK and IMAGES-BY-ABSOLUTE-PATH adopted, SCHEDULER-ONLY-FOR-SERVING and SSH-HOST-KEY-DECLARED admitted absent on the user ruling of that day), up from own=164 hits=3 -> 1.83% on 2026-11-22 (the dev-lab e8646709 relock: TASK-HEARS-ITS-FORGE-EVENTS renamed, OUTPUT-HOLDS-NO-CODE and ALL-EXTRAS-REFUSED adopted), up from own=157 hits=3 -> 1.91% on 2026-11-18 (HEAVY-IS-THE-MAIN-SESSIONS and HOOK-UNDER-FIVE-SECONDS adopted), up from own=155 hits=3 -> 1.94% on 2026-11-13 (the dev-lab 6cc2d023 relock: WALLS-ARE-RECORDED, BASE-HOLDS-THE-MILESTONE and VERSION-TAG-NEEDS-APPROVAL mapped), up from own=152 hits=3 -> 1.97% on 2026-11-11 (the dev-lab #443 relock), up from own=151 hits=3 -> 1.99% on 2026-11-10 (LANDED-BRANCH-CONTINUES and NO-PUSH-ONTO-A-CLOSED-PR replaced the retired NO-PUSH-ONTO-A-LANDED-PR), up from own=150 hits=3 -> 2.00% on 2026-11-07 (NO-CJK-IN-TRACKED-SOURCE left for the always-on family test, PR-HEAD-IS-CURRENT joined), down from own=152 hits=3 -> 1.97% the same day (the PR-REVIEW rename and the WRITES-STAY-IN-THE-TREE row), up from own=149 hits=3 -> 2.01% on 2026-11-05 (the DRAFT-UNTIL-READY, FORGE-DOORS-ARE-CONSENT and NO-PUSH-ONTO-A-LANDED-PR rows), up from own=146 hits=3 -> 2.05% on 2026-10-29 (RECURSIVE-DELETE and PUSHED-HEAD-IS-WATCHED mapped to mechanisms), up from own=144 hits=3 -> 2.08% on 2026-10-26 (the ORIGIN-HOLDS-ONLY-DECLARED-BRANCHES row), up from own=143 hits=3 -> 2.10% on 2026-10-25 (the MERGE-RESOLUTION-DECLARED row), up from own=142 hits=3 -> 2.11% on 2026-10-24 (the MONTHLY-PLANS-CARRIED row), up from own=140 hits=3 -> 2.14% on 2026-10-23, up from own=116 repo=3 -> 2.59% on 2026-10-09, down from own=114 repo=3 -> '
         '2.63%, down from own=113 repo=3 -> 2.65%, down from own=111 repo=3 -> 2.70%, down from own=110 '
         'repo=3 -> 2.73%, down from own=108 repo=3 -> 2.78%, down from own=105 repo=3 -> 2.86%, up from '
