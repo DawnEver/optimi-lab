@@ -8,12 +8,13 @@
  * is a rule in the JSON file passed as argv[2] (`.claude/hooks/deny-rules.json`), so adding or
  * retiring a rule is a data change, never an engine change.
  *
- * A rule is {name, pattern, matches?, allow?, scope?, severity?, reason}. `scope: 'subagent'` judges the rule only
+ * A rule is {name, pattern, matches?, allow?, scope?, severity?, asks?, reason}. `scope: 'subagent'` judges the rule only
  * when the payload carries a non-empty `agent_id`. `severity: 'hint'` never denies: the call runs and the
  * reason reaches the agent as `additionalContext` -- unless a refusing rule also fires, which wins. `pattern` (JS regex source) denies a
  * command it matches, unless `allow` (regex source) also matches -- the sanctioned spelling.
  * `reason` is the rewrite hint shown to the agent; `{root}` in it expands to the tool call's cwd, and `{python}`
- * (or a door's `<venv python>`) to the target checkout's interpreter by ABSOLUTE path.
+ * (or a door's `<venv python>`) to the target checkout's interpreter by ABSOLUTE path. `asks` names the Python
+ * module that judges a call the pattern only prefilters (A ROW WHOSE JUDGE IS A MODULE, below).
  *
  * ================================ WHAT IS MATCHED, AND WHY ================================
  *
@@ -63,7 +64,7 @@
  * (anthropics/claude-code#79321) where the rewrite is silently dropped; a denied call with an
  * exact rewrite hint in the reason is the reliable shape.
  *
- * Fail-open by construction: unparseable stdin, a missing/invalid rules file, or a bad regex in
+ * Fail-open by construction: unparsable stdin, a missing/invalid rules file, or a bad regex in
  * one rule never blocks a tool call -- an engine that can error closed would turn a typo in the
  * data file into a locked session.
  */
@@ -94,6 +95,11 @@ const ENV_PREFIX = /^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)+/;
  */
 const WRAPPERS = /^(?:timeout|nohup|time|env|nice|ionice|stdbuf|command|exec|sudo|doas|xargs)$/i;
 
+/** Shell keywords that OPEN a command position: `for r in a b; do git merge x; done` runs `git` at the word after
+ * `do` (2026-11-25: every rule read `do git ...` as a command named `do`, and a loop body was never judged). */
+const KEYWORDS = /^(?:if|then|elif|else|do|while|until|!|\{)$/;
+const KEYWORD_PREFIX = /^(?:(?:if|then|elif|else|do|while|until|!|\{)\s+)+/;
+
 /**
  * `uv run <command>` is a wrapper too, but its verb is a SECOND token, so `WRAPPERS` cannot name
  * it: matching `uv` alone would also strip `uv sync`/`uv add`/`uv pip`, which are commands in their
@@ -117,7 +123,7 @@ const SHELLS = /(?:^|[/\\])(?:sh|bash|zsh|dash|ksh)(?:\.exe)?$/i;
  *
  * AN OPERATOR INSIDE QUOTES IS TEXT, and so is a backslash-escaped one. MEASURED 2026-10-03: a
  * naive split read `grep -rn "a\|uv run --no-sync" f` as a pipe into a `uv run` command and refused
- * a grep. `"..."` honours backslash escapes, `'...'` honours none -- the shell's own rules.
+ * a grep. `"..."` honors backslash escapes, `'...'` honors none -- the shell's own rules.
  */
 function segments(line) {
   const out = [];
@@ -172,6 +178,7 @@ function commandWord(segment) {
  */
 function splitHeredocs(cmd) {
   const executed = [];
+  const shellBodies = [];
   let rest = '';
   let index = 0;
   const opener = /<<-?\s*(["']?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
@@ -197,14 +204,20 @@ function splitHeredocs(cmd) {
     // EVERY command position, not just the first word: `timeout 900 python - <<PY` and
     // `uv run python - <<PY` both run an interpreter, and both read as `timeout`/`uv` at token
     // zero. Asking only `commandWord(opening)` reopened the 2026-08-22 evasion behind any wrapper.
-    if (commandPositions(opening).some((position) => INTERPRETERS.test(commandWord(position)))) executed.push(body);
+    const consumers = commandPositions(opening).map(commandWord);
+    if (consumers.some((word) => INTERPRETERS.test(word))) {
+      executed.push(body);
+      if (consumers.some((word) => SHELLS.test(word))) shellBodies.push(body);
+    }
 
-    rest += cmd.slice(index, opener.lastIndex);
+    // The WHOLE opening line is shell text: a redirect after the opener (`cat <<EOF > <temp>/x`) was dropped here
+    // until 2026-11-24, so the same write was refused before the opener and admitted after it.
+    rest += cmd.slice(index, bodyStart);
     index = bodyEnd;
     opener.lastIndex = bodyEnd;
   }
   rest += cmd.slice(index);
-  return { rest, executed };
+  return { rest, executed, shellBodies };
 }
 
 /** `-c <script>` payloads: executed text, whatever the surrounding quoting. */
@@ -217,11 +230,51 @@ function inlineScripts(line) {
 }
 
 /**
+ * Interpreter source with the CONTENT of its string literals blanked (quotes and newlines kept), so text a
+ * program only carries -- source it writes to a file, a message it prints -- is never read as a call it makes
+ * (O48, 2026-11-18: a heredoc writing a file whose text held `rmtree(` was refused RECURSIVE-DELETE).
+ * Triple quotes first, then ' " and `; a backslash escapes the next character. A call outside every literal
+ * still reads exactly as written.
+ */
+function withoutStrings(code) {
+  let out = '';
+  let i = 0;
+  while (i < code.length) {
+    const triple = code.startsWith('"""', i) ? '"""' : code.startsWith("'''", i) ? "'''" : null;
+    const quote = triple || (`'"\``.includes(code[i]) ? code[i] : null);
+    if (!quote) {
+      out += code[i];
+      i += 1;
+      continue;
+    }
+    out += quote;
+    i += quote.length;
+    while (i < code.length && !code.startsWith(quote, i)) {
+      if (code[i] === '\\' && i + 1 < code.length) {
+        out += code[i + 1] === '\n' ? '\n' : ' ';
+        out += ' ';
+        i += 2;
+        continue;
+      }
+      // A one-line literal ends at its line: an unbalanced quote never swallows the code after it.
+      if (code[i] === '\n' && !triple && quote !== '`') break;
+      out += code[i] === '\n' ? '\n' : ' ';
+      i += 1;
+    }
+    if (code.startsWith(quote, i)) {
+      out += quote;
+      i += quote.length;
+    }
+  }
+  return out;
+}
+
+/**
  * Everything the shell will execute, as {text, kind}. `kind` is 'segment' for a shell command and
  * 'code' for interpreter source, which anchor differently.
  */
 function executedTexts(cmd) {
-  const { rest, executed } = splitHeredocs(cmd);
+  const { rest, executed, shellBodies } = splitHeredocs(cmd);
   const out = [];
   for (const segment of segments(rest)) {
     const positions = commandPositions(segment);
@@ -235,6 +288,8 @@ function executedTexts(cmd) {
     }
   }
   for (const body of executed) out.push({ text: body, kind: 'code' });
+  // A body a SHELL consumes is a command line in its own right: its segments are shell text ('shell' rows read it).
+  for (const body of shellBodies) out.push(...executedTexts(body));
   return out;
 }
 
@@ -262,6 +317,7 @@ function commandPositions(segment) {
     let i;
     const uv = UV_RUN.exec(head);
     if (WRAPPERS.test(head)) i = 1;
+    else if (KEYWORDS.test(tokens[0])) i = 1;
     else if (uv && uv[1].toLowerCase() === 'uvx') i = 1; // `uvx <command>`: no verb of its own
     else if (uv && tokens[1] === 'run') i = 2; // `uv run <command>`; `uv sync` is NOT a wrapper
     else break;
@@ -290,10 +346,21 @@ function hostPath(word) {
 
 /** The directory one `git ...` / `uv ...` / dependency-door segment names for itself, or `null`: git's `-C X`
  * among its global options (`-c k=v` and the rest are skipped), uv's `--directory X` / `--project X` (or `=X`)
- * anywhere, the dependency door's `--bootstrap X` / `--lock-upgrade X`. */
+ * anywhere, the dependency door's `--bootstrap X` / `--lock-upgrade X`, the network door's `--cwd X` joined with
+ * whatever the command after its `--` names (`netverb --cwd A -- git -C b pull` acts in `A/b`). */
 function namedDir(words) {
   const program = (words[0] || '').replace(/\.exe$/i, '');
   const m = words.indexOf('-m');
+  if (/python[\w.]*$/i.test(program) && m > 0 && words[m + 1] === 'dev_lab.dev.netverb') {
+    const end = words.indexOf('--', m + 2);
+    const options = words.slice(m + 2, end === -1 ? words.length : end);
+    const at = options.indexOf('--cwd');
+    const eq = options.map((option) => /^--cwd=(.+)$/.exec(option)).find(Boolean);
+    const base = eq ? eq[1] : at !== -1 ? options[at + 1] || null : null;
+    const inner = end === -1 ? null : namedDir(words.slice(end + 1));
+    if (!inner) return base;
+    return base && !path.isAbsolute(hostPath(inner)) ? path.join(hostPath(base), hostPath(inner)) : inner;
+  }
   if (/python[\w.]*$/i.test(program) && m > 0 && /^(?:dev_lab|lab_commons)\.dev\.dep$/.test(words[m + 1] || '')) {
     for (let i = m + 2; i < words.length; i += 1) {
       const eq = /^--(?:bootstrap|lock-upgrade)=(.+)$/.exec(words[i]);
@@ -319,45 +386,92 @@ function namedDir(words) {
 
 /** The directory the command acts in -- the ONE answer to "which tree" every judge reads. A segment acts in the
  * call's cwd as moved by the `cd X` segments before it, or in the dir its git/uv/dep call names. The answer is
- * the dir of the first segment `acts` selects (the one a rule fired on), else of the first segment that is not
- * a `cd`, else the cwd the `cd`s leave. */
+ * the dir of the first segment `acts` selects at any command position (the one a rule fired on, behind a
+ * `timeout 50m` too), else of the first segment that is not a `cd`, else the cwd the `cd`s leave. A shell's
+ * `-c` script is a command line of its own starting in its segment's dir, so its `cd`s move it (2026-11-17:
+ * `timeout 50m bash -c 'cd B && ...'` from A, and a bounded `dep --bootstrap C`, were both judged against A). */
 function targetDir(cmd, cwd, acts = () => true) {
+  const found = targetIn(unrolled(cmd), cwd, acts);
+  return found.hits[0] ?? found.first ?? found.dir;
+}
+
+/** A literal `for X in w1 w2; do BODY; done` as its body once per word, `$X` / `${X}` written out, so the tree each
+ * pass names is a path (2026-11-25: `for r in A B; do git -C "$r" merge ...; done` resolved `"$r"` against the
+ * session cwd and was judged by ITS live run). A word list the shell would expand (`$(...)`, a glob) stays a loop. */
+function unrolled(cmd) {
+  const loop = /\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*?)\s*[;\n]\s*do\b([\s\S]*?)[;\n]\s*done\b/g;
+  return cmd.replace(loop, (whole, name, list, body) => {
+    const words = list.match(/"[^"\n]*"|'[^'\n]*'|[^\s]+/g) || [];
+    if (!words.length || words.some((one) => /[$`*?[]/.test(one))) return whole;
+    const variable = new RegExp(String.raw`\$(?:\{${name}\}|${name}(?!\w))`, 'g');
+    return words.map((one) => body.replace(variable, () => hostPath(one))).join('\n');
+  });
+}
+
+/** `targetDir`'s walk: {hits} the dir of every acting segment in order, {first} of the first segment that is not
+ * a `cd`, {dir} the cwd the `cd`s leave. */
+function targetIn(cmd, cwd, acts) {
   let dir = cwd;
   let first = null;
+  const hits = [];
   const word = String.raw`("[^"\n]*"|'[^'\n]*'|[^\s;&|()]+)`;
   for (const segment of segments(splitHeredocs(cmd).rest)) {
-    const text = segment.replace(ENV_PREFIX, '').trim();
+    const text = segment.replace(ENV_PREFIX, '').trim().replace(KEYWORD_PREFIX, '');
     const cd = new RegExp(String.raw`^(?:cd|pushd)\s+${word}\s*$`).exec(text);
     if (cd) {
       dir = path.resolve(dir, hostPath(cd[1]));
       continue;
     }
-    const named = namedDir(text.match(new RegExp(word, 'g')) || []);
+    const positions = commandPositions(text);
+    const acting = positions.find((position) => acts(position));
+    const named = namedDir((acting ?? positions[positions.length - 1] ?? text).match(new RegExp(word, 'g')) || []);
     const here = named ? path.resolve(dir, hostPath(named)) : dir;
-    if (acts(text)) return here;
+    if (acting !== undefined) hits.push(here);
+    else if (positions.some((position) => SHELLS.test(commandWord(position)))) {
+      for (const script of inlineScripts(text)) hits.push(...targetIn(script, here, acts).hits);
+    }
     if (first === null && text) first = here;
   }
-  return first === null ? dir : first;
+  return { hits, first, dir };
+}
+
+/** The pattern `rule` fires on at a command position, or null when it does not compile. */
+function ruleAt(rule) {
+  try {
+    return new RegExp(rule.matches === 'argument' ? rule.pattern : `^(?:${rule.pattern})`);
+  } catch {
+    return null;
+  }
 }
 
 /** The directory the segment `rule` fires on acts in (`targetDir`). */
 function ruleTarget(rule, cmd, cwd) {
-  let at;
-  try {
-    at = new RegExp(rule.matches === 'argument' ? rule.pattern : `^(?:${rule.pattern})`);
-  } catch {
-    return targetDir(cmd, cwd);
-  }
-  return targetDir(cmd, cwd, (text) => at.test(text));
+  const at = ruleAt(rule);
+  return at ? targetDir(cmd, cwd, (text) => at.test(text)) : targetDir(cmd, cwd);
 }
 
-/** The nearest directory at or above `dir` holding a `.git` (a worktree's `.git` is a file). */
+/** EVERY directory a segment `rule` fires on acts in, each once: `git -C A merge && git -C B merge` mutates both. */
+function ruleTargets(rule, cmd, cwd) {
+  const at = ruleAt(rule);
+  const found = targetIn(unrolled(cmd), cwd, at ? (text) => at.test(text) : () => true);
+  const all = found.hits.length ? found.hits : [found.first ?? found.dir];
+  return all.filter((one, i) => all.findIndex((other) => samePath(other, one)) === i);
+}
+
+/** `dir` spelled for comparison: case-folded where the filesystem is (Windows), as Python's `os.path.normcase`. */
+const normcase = (dir) => (process.platform === 'win32' ? path.resolve(dir).toLowerCase() : path.resolve(dir));
+
+/** Directories git's discovery never climbs into: GIT_CEILING_DIRECTORIES, git's own contract. */
+const CEILINGS = new Set((process.env.GIT_CEILING_DIRECTORIES || '').split(path.delimiter).filter(Boolean).map(normcase));
+
+/** The nearest directory at or above `dir` holding a `.git` (a worktree's `.git` is a file), stopping where git
+ * does -- the walk dev_lab.dev.gitdirs.ancestors also takes. */
 function repoRoot(dir) {
   let at = path.resolve(dir);
   for (;;) {
     if (fs.existsSync(path.join(at, '.git'))) return at;
     const up = path.dirname(at);
-    if (up === at) return null;
+    if (up === at || CEILINGS.has(normcase(up))) return null;
     at = up;
   }
 }
@@ -393,17 +507,25 @@ const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toL
  * `{python}` (or a repo door's `<venv python>`) and the engine writes the TARGET checkout's interpreter by
  * absolute path -- the same answer as dev_lab.dev.venvpath.remedy_interpreter.
  */
-/** The environment a new launch in `root` takes (dev-lab #632; twin of dev_lab.dev.venvpointer.current). */
-function currentEnv(root) {
-  try {
-    const name = fs.readFileSync(path.join(root, '.venv-current'), 'utf8').trim();
-    const env = path.join(root, '.venvs', name);
-    if (name && path.basename(name) === name && name !== '.' && name !== '..' && fs.statSync(env).isDirectory()) {
-      return env;
-    }
-  } catch {}
-  return path.join(root, '.venv');
+/** The ONE resolver (dev-lab #641): installed beside this engine; in the package, one directory up. Loaded only
+ * when a remedy names an interpreter, so a missing copy never stops a decision: the remedy names its door. */
+const MISSING_RESOLVER = 'venv_resolver.js is missing beside deny-commands.js -- run: python -m dev_lab.dev.agent_guard --install';
+let resolver;
+function theResolver() {
+  if (resolver === undefined) {
+    const file = [__dirname, path.dirname(__dirname)].map((dir) => path.join(dir, 'venv_resolver.js')).find(fs.existsSync);
+    resolver = file ? require(file) : null;
+  }
+  if (!resolver) throw new Error(MISSING_RESOLVER);
+  return resolver;
 }
+/** The environment a LAUNCH from `root` runs: the pointer resolved, so a later swap leaves the launch running. */
+const currentEnv = (root) => theResolver().currentEnv(root);
+/** The environment a PRINTED door names: the pointer itself, `<root>/.venv` UNRESOLVED -- it survives the next
+ * bootstrap, where a resolved `.venvs/<id>` goes stale (2026-11-22: the hook printed the resolved spelling while the
+ * rendered rows held the pointer, and a consumer's guard read its own refusals as another rule's). The Python twin
+ * is dev_lab.dev.venvpath.door_interpreter. */
+const doorEnv = (root) => path.join(root, theResolver().POINTER);
 
 const VENV_TAIL = process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python'];
 const posix = (p) => p.replace(/\\/g, '/');
@@ -412,28 +534,96 @@ const posix = (p) => p.replace(/\\/g, '/');
  * exists (2026-11-03: a target with no venv was named `<target>/.venv/...python`, a command that cannot run); its
  * own spelling only when no interpreter exists anywhere. */
 function remedyPython(root) {
-  const own = path.join(currentEnv(path.resolve(root)), ...VENV_TAIL);
+  const checkout = checkoutPython(root);
+  if (checkout) return checkout;
+  const own = path.join(doorEnv(path.resolve(root)), ...VENV_TAIL);
+  const session = sessionRoot && path.join(doorEnv(sessionRoot), ...VENV_TAIL);
+  if (session && fs.existsSync(session)) return posix(session);
+  return posix(own);
+}
+
+/** `root`'s own venv interpreter, else its main checkout's (a linked worktree), else null: never another repo's. */
+function checkoutPython(root) {
+  const own = path.join(doorEnv(path.resolve(root)), ...VENV_TAIL);
   if (fs.existsSync(own)) return posix(own);
   try {
     const named = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(root, '.git'), 'utf8'));
     const gitdir = named ? path.resolve(root, named[1]) : '';
     if (gitdir && path.basename(path.dirname(gitdir)) === 'worktrees') {
-      const main = path.join(currentEnv(path.dirname(path.dirname(path.dirname(gitdir)))), ...VENV_TAIL);
+      const main = path.join(doorEnv(path.dirname(path.dirname(path.dirname(gitdir)))), ...VENV_TAIL);
       if (fs.existsSync(main)) return posix(main);
     }
   } catch {
-    // a `.git` directory, or none: the session's interpreter, else the checkout's own spelling below
+    // a `.git` directory, or none: no checkout interpreter
   }
-  const session = sessionRoot && path.join(currentEnv(sessionRoot), ...VENV_TAIL);
-  if (session && fs.existsSync(session)) return posix(session);
-  return posix(own);
+  return null;
+}
+
+const listDir = (dir) => {
+  try {
+    return fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
+
+/** Whether `python`'s venv has dev_lab installed: a `dev_lab-*.dist-info` in its site-packages. */
+function carriesDevLab(python) {
+  const lib = path.join(path.dirname(path.dirname(python)), process.platform === 'win32' ? 'Lib' : 'lib');
+  const sites = process.platform === 'win32' ? [lib] : listDir(lib).map((version) => path.join(lib, version));
+  return sites.some((site) => listDir(path.join(site, 'site-packages')).some((name) => /^dev_lab-.*\.dist-info$/.test(name)));
+}
+
+/** The interpreter a declared `door` of `target` would run when it exists but lacks dev_lab, else null
+ * (2026-11-25: a refusal named `<target>/.venv/.../python -m dev_lab.dev.netverb` because the door checked only
+ * that the interpreter exists -- a venv without dev_lab, so a door that cannot run). */
+function barePython(door, target) {
+  if (!/\{python\}|<venv python>/.test(String(door))) return null;
+  const python = checkoutPython(target);
+  return python && !carriesDevLab(python) ? python : null;
+}
+
+/** The exit of a per-repo-door rule when `target` declares none (2026-11-17: a pytest in one repo was sent to the
+ * session repo's `scripts/gate/runner.py`, absent there): the family verify door when the target's OWN
+ * interpreter carries dev_lab, else the declaration to add -- never another repo's path. A need whose family door
+ * reads no file of the target (FAMILY_DOORS; 2026-11-22: a network verb in a repo declaring no doors was told to
+ * declare one and named none) is sent to that door, printed with the session's interpreter. */
+const FAMILY_DOORS = {
+  'retry-wrapper': 'dev_lab.dev.netverb -- git <verb> (or uv <verb>)',
+  'process-tree-killer': 'dev_lab.dev.stoprun --pid <pid>',
+};
+function undeclaredDoor(rule, target, shown) {
+  if (FAMILY_DOORS[rule.needs]) {
+    return `${shown} declares no door for it; the family door runs from any directory: ${doorPython(target)} -m ${FAMILY_DOORS[rule.needs]}`;
+  }
+  const python = rule.needs === 'verdict-entry-point' ? checkoutPython(target) : null;
+  if (python && carriesDevLab(python)) {
+    return `${shown} declares no door for it; its own interpreter carries dev_lab: ${python} -m dev_lab.dev.verify -- <paths>`;
+  }
+  return `${shown} declares no door for it: declare one in its pyproject.toml as [tool.dev_lab.doors] ${rule.name} = "<the command that runs it there>"`;
+}
+
+/** The interpreter a FAMILY door is printed with: the session checkout's, whose rendered rules named the door --
+ * never the target's, whose older kit may lack the verb (2026-11-19, `worktrees --remove` in a sibling repo). */
+function doorPython(checkout) {
+  try {
+    return remedyPython(sessionRoot || checkout || root);
+  } catch (missing) {
+    return `<${missing.message}>`;
+  }
 }
 
 /** `text` with `{root}` as the cwd and the interpreter tokens as `checkout`'s absolute interpreter. */
 function expand(text, checkout) {
-  const out = String(text).replaceAll('{root}', root);
+  let out = String(text).replaceAll('{root}', root);
+  if (out.includes('{door}')) out = out.replaceAll('{door}', doorPython(checkout));
   if (!checkout || !/\{python\}|<venv python>/.test(out)) return out;
-  const python = remedyPython(checkout);
+  let python;
+  try {
+    python = remedyPython(checkout);
+  } catch (missing) {
+    python = `<${missing.message}>`; // the refusal still stands, and names the door that restores the resolver
+  }
   return out.replaceAll('{python}', python).replaceAll('<venv python>', python);
 }
 
@@ -451,8 +641,19 @@ function reasonFor(rule, reason, cmd, cwd, sessionRoot) {
   // One header line; the full wording is docs-src/dev/refusals.md#cross-repo-refusals (dev-lab).
   const details = reason.split('\n').filter((line) => line.startsWith('details: '));
   if (door) {
-    return [`${rule.name}: refused; ${shown} declares its own door for it:`, door, ...details].join('\n');
+    const said = rule.severity === 'hint' ? 'advised' : 'refused';
+    const bare = barePython(doorsOf(target)[rule.name], target);
+    if (bare) {
+      return [
+        `${rule.name}: ${said}; ${shown} declares its own door for it, but ${bare} does not carry dev_lab; ` +
+          `bootstrap that checkout first: cd ${shown} && ${doorPython(target)} -m dev_lab.dev.dep --bootstrap ${shown}`,
+        `then: ${door}`,
+        ...details,
+      ].join('\n');
+    }
+    return [`${rule.name}: ${said}; ${shown} declares its own door for it:`, door, ...details].join('\n');
   }
+  if (rule.needs) return [reason.split('\n')[0], undeclaredDoor(rule, target, shown), ...details].join('\n');
   const session = sessionRoot.replace(/\\/g, '/');
   return `[targets ${shown}, which declares no door; repo files named below are ${session}'s]\n${reason}`;
 }
@@ -474,8 +675,15 @@ function venvPython(sessionRoot) {
   return python && fs.existsSync(python) ? python : null;
 }
 
-function liveRunRefusal(target, sessionRoot) {
+function liveRunRefusal(target, sessionRoot, cwd) {
   if (!target || !sessionRoot) return '';
+  // A tree spelled through a variable the line never sets is unknown: the cwd is judged, and a refusal says why.
+  if (/\$/.test(target)) {
+    const said = cwd ? liveRunRefusal(cwd, sessionRoot) : '';
+    return said && `TREE-HAS-A-LIVE-RUN: the tree is spelled through a shell variable (${posix(target)}), which the ` +
+      `guard cannot resolve, so it judged the cwd -- spell each tree literally (git -C <path>, cd <path> &&, or ` +
+      `for r in <path> <path>; do git -C "$r" ...; done) and only those trees are judged:\n${said}`;
+  }
   const python = venvPython(sessionRoot);
   if (!python) return '';
   const done = spawnSync(python, ['-m', 'dev_lab.dev.liverun', '--tree', target], {
@@ -495,6 +703,28 @@ function liveRunRefusal(target, sessionRoot) {
     `${remedyPython(sessionRoot)} -m dev_lab.dev.liverun --tree ${target} answers.`;
 }
 
+/* ================================ A ROW THAT BINDS ONLY ON A DECLARED REPO ================================
+ *
+ * `when: 'declared-repo'` (FAMILY-REPO-IS-CHECKED-OUT): the pattern names a clone, refused only when its url is a
+ * family repo this machine already checks out. That is the machine file's answer (the family layer's remotes, the
+ * local layer's paths), which this engine does not parse: it asks `python -m dev_lab.dev.familyrepos clone-check`
+ * with the command on stdin, only AFTER the pattern matched. Exit 1 prints the refusal; anything else -- no
+ * interpreter, no kit, a crash -- refuses NOTHING, because a duplicate clone is removable and a guard that cannot
+ * read the declaration must not block every clone.
+ */
+function declaredRepoRefusal(command, sessionRoot) {
+  const python = venvPython(sessionRoot);
+  if (!python) return '';
+  const done = spawnSync(python, ['-m', 'dev_lab.dev.familyrepos', 'clone-check'], {
+    input: command,
+    encoding: 'utf8',
+    timeout: 15000,
+    windowsHide: true,
+  });
+  const said = String(done.stdout || '').trim();
+  return done.status === 1 && said ? said : '';
+}
+
 /* `when: 'background'`: `python -m dev_lab.dev.shelllife --admit` judges the line on stdin -- exit 0 admitted, exit 1
  * prints the refusal. '' admits; null is nobody to ask (no interpreter, no kit, a crash), and the row's pattern decides. */
 function lifetimeRefusal(cmd, sessionRoot) {
@@ -509,6 +739,32 @@ function lifetimeRefusal(cmd, sessionRoot) {
   if (done.status === 0) return '';
   const said = String(done.stdout || '').trim();
   return done.status === 1 && said ? said : null;
+}
+
+/* ================================ A ROW WHOSE JUDGE IS A MODULE ================================
+ *
+ * `asks: '<module>'`: the decision needs repo state no regex reads (TRACKED-CITES-NO-EPHEMERAL: is a path the
+ * journal line cites ignored HERE?), so the pattern is only a cheap PREFILTER. After it matched -- never before, so
+ * the common call starts no interpreter -- the session checkout's Python runs `-m <module> --admit` with the hook
+ * payload on stdin. Exit 1 with text refuses with that text, verbatim; anything else admits: no interpreter, no kit,
+ * a crash or a timeout is nobody's refusal, as the hook this replaced was (the commit-time check stands behind it).
+ */
+function askedRefusal(module, sessionRoot) {
+  let python;
+  try {
+    python = venvPython(sessionRoot);
+  } catch {
+    return ''; // no resolver: nobody to ask
+  }
+  if (!python) return '';
+  const done = spawnSync(python, ['-m', module, '--admit'], {
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    timeout: 15000,
+    windowsHide: true,
+  });
+  const said = String(done.stdout || '').trim();
+  return done.status === 1 ? said : '';
 }
 
 /* ================================ A ROW THAT STILL ADMITS A FAMILY SIBLING CLONE ================================
@@ -589,6 +845,103 @@ function familySiblingClone(cmd, cwd) {
   }
 }
 
+/* ================================ A WORKTREE UNDER THE MACHINE'S BOUND HOME ================================
+ *
+ * `admits: 'bound-worktree-home'` (WORKTREES-STAY-INSIDE): a machine may bind the `worktrees` storage kind outside
+ * the checkout ([storage.roots] worktrees), a path no committed pattern can name. The binding is ONE fact in the
+ * machine file; `python -m dev_lab.dev.storage publish` renders it as JSON for this engine (no TOML here). A line is
+ * admitted only when EVERY `worktree add|move` / `clone` target lies inside the repository's worktree home -- the
+ * published root with `{repo}` filled by the main checkout's name, or its in-tree default. No file, no binding, a
+ * target the engine cannot place: admits nothing.
+ */
+const STORAGE_ROOTS_ENV = 'LAB_COMMONS_STORAGE_ROOTS';
+
+function publishedWorktrees() {
+  const file =
+    process.env[STORAGE_ROOTS_ENV] || path.join(require('os').homedir(), '.config', 'lab-commons', 'storage-roots.json');
+  try {
+    const kind = JSON.parse(fs.readFileSync(file, 'utf8')).worktrees;
+    return kind && typeof kind.root === 'string' && typeof kind.default === 'string' ? kind : null;
+  } catch {
+    return null;
+  }
+}
+
+function insideDir(target, base) {
+  const folded = normcase(base);
+  return normcase(target).startsWith(folded + path.sep);
+}
+
+/** The positional words after `options`: `-b`, `-B` and `--reason` consume the next word. */
+function positionalWords(words) {
+  const found = [];
+  for (let i = 0; i < words.length; i += 1) {
+    if (words[i] === '-b' || words[i] === '-B' || words[i] === '--reason') i += 1;
+    else if (!words[i].startsWith('-')) found.push(words[i]);
+  }
+  return found;
+}
+
+function boundWorktreeHome(cmd, cwd) {
+  const kind = cwd && publishedWorktrees();
+  if (!kind) return false;
+  let dir = path.resolve(cwd);
+  let placed = 0;
+  for (const segment of segments(splitHeredocs(cmd).rest)) {
+    const text = segment.replace(ENV_PREFIX, '').trim();
+    if (!text) continue;
+    const words = (text.match(/"[^"\n]*"|'[^'\n]*'|\S+/g) || []).map((word) => word.replace(/^["']|["']$/g, ''));
+    if (words[0] === 'cd' || words[0] === 'pushd') {
+      dir = path.resolve(dir, hostPath(words[1] || '.'));
+      continue;
+    }
+    let base = dir;
+    let at;
+    if (/^git(?:\.exe)?$/i.test(words[0])) {
+      at = 1;
+      while (at + 1 < words.length && (words[at] === '-C' || words[at] === '-c')) {
+        if (words[at] === '-C') base = path.resolve(base, hostPath(words[at + 1]));
+        at += 2;
+      }
+    } else if (/^(?:sh|bash)$/.test(words[0]) && /retry/i.test(words[1] || '')) {
+      at = 2;
+    } else {
+      continue;
+    }
+    const rest = words.slice(at);
+    let index;
+    let positionals;
+    if (rest[0] === 'worktree' && (rest[1] === 'add' || rest[1] === 'move')) {
+      positionals = positionalWords(rest.slice(2));
+      index = rest[1] === 'add' ? 0 : 1;
+    } else if (rest[0] === 'clone') {
+      positionals = positionalWords(rest.slice(1));
+      index = 1;
+    } else {
+      continue;
+    }
+    if (positionals.length <= index) return false;
+    const target = path.resolve(base, hostPath(positionals[index]));
+    try {
+      const own = repoRoot(base);
+      const gitDir = own && commonGitDir(own);
+      if (!gitDir) return false;
+      const main = path.dirname(gitDir);
+      const home = path.resolve(kind.root.split('{repo}').join(path.basename(main)));
+      if (!insideDir(target, home) && !insideDir(target, path.join(main, ...kind.default.split('/')))) return false;
+    } catch {
+      return false;
+    }
+    placed += 1;
+  }
+  return placed > 0;
+}
+
+/** Whether `rule` carries the filesystem admission `name` (a row may carry one or several). */
+function admitsBy(rule, name) {
+  return Array.isArray(rule.admits) ? rule.admits.includes(name) : rule.admits === name;
+}
+
 /* ================================ A GREP WHOSE OPERANDS ARE FILES WALKS NOTHING ================================
  *
  * `admits: 'file-operands'` (RECURSIVE-GREP): `-r` names a WALK only when an operand is a directory, or when none is
@@ -651,8 +1004,9 @@ function fileOperands(rule, cmd, cwd) {
 
 /* A refusal is a WALL (WALLS-ARE-RECORDED, dev_lab.dev.walls): one metrics line and one ledger line, appended by the
  * ONE writer in a DETACHED interpreter, so the refusal the agent sees waits for nothing. No interpreter, no line. The
- * command never leaves this process: only a sha256 prefix of it does. A reason names a door when a line beyond its
- * cause is not only the `details:` pointer or the cross-repo header -- dev_lab.dev.walls.has_remedy, the same test. */
+ * command never leaves this process: only a sha256 prefix of it does, beside the reason's cause line (#825). A
+ * reason names a door when a line beyond its cause is not only the `details:` pointer or the cross-repo header --
+ * dev_lab.dev.walls.has_remedy, the same test. */
 function hasRemedy(reason) {
   const lines = String(reason).split('\n').map((line) => line.trim()).filter(Boolean);
   return lines.filter((line) => !line.startsWith('details: ') && !/^\[targets .*\]$/.test(line)).length >= 2;
@@ -664,7 +1018,8 @@ function logRefusal(name, where, reason) {
   try {
     const digest = crypto.createHash('sha256').update(cmd, 'utf8').digest('hex').slice(0, 16);
     const argv = ['-m', 'dev_lab.dev.walls', 'refused', '--rule', name, '--reason', 'agent-guard',
-      '--command-sha256', digest, hasRemedy(reason) ? '--remedy' : '--no-remedy'];
+      '--command-sha256', digest, '--cause', String(reason).split('\n')[0],
+      hasRemedy(reason) ? '--remedy' : '--no-remedy'];
     if (typeof input.session_id === 'string' && input.session_id) argv.push('--session', input.session_id);
     spawn(python, argv, { cwd: where, detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {
@@ -686,7 +1041,9 @@ function fires(rule, texts, cmd) {
   // interpreter code. An 'argument' rule names an option, so it is searched within the text.
   const atSegment = new RegExp(argument ? rule.pattern : `^(?:${rule.pattern})`);
   const atLine = new RegExp(argument ? rule.pattern : `^[ \\t]*(?:${rule.pattern})`, 'm');
-  return texts.some(({ text, kind }) => (kind === 'segment' ? atSegment : atLine).test(text));
+  // A 'shell' rule names a shell verb: interpreter code (python/node source) never spells it as a command.
+  if (rule.matches === 'shell') return texts.some(({ text, kind }) => kind === 'segment' && atSegment.test(text));
+  return texts.some(({ text, kind }) => (kind === 'segment' ? atSegment.test(text) : atLine.test(withoutStrings(text))));
 }
 
 let input;
@@ -718,9 +1075,14 @@ for (const rule of rules) {
   } catch {
     continue; // one malformed rule never blocks the session
   }
-  if (hit && rule.admits === 'family-sibling-clone' && familySiblingClone(cmd, input.cwd)) continue;
-  if (hit && rule.admits === 'file-operands' && fileOperands(rule, cmd, input.cwd)) continue;
+  if (hit && admitsBy(rule, 'family-sibling-clone') && familySiblingClone(cmd, input.cwd)) continue;
+  if (hit && admitsBy(rule, 'bound-worktree-home') && boundWorktreeHome(cmd, input.cwd)) continue;
+  if (hit && admitsBy(rule, 'file-operands') && fileOperands(rule, cmd, input.cwd)) continue;
   let liveReason = '';
+  if (hit && rule.asks) {
+    liveReason = askedRefusal(rule.asks, sessionRoot);
+    hit = liveReason !== '';
+  }
   // A 'background' row binds only on a Bash call the agent runs in the background (BACKGROUND-SHELL-IS-BOUNDED),
   // and there the session's interpreter judges it (a longer life needs the USER's grant); the pattern only without one.
   if (rule.when === 'background') {
@@ -739,11 +1101,19 @@ for (const rule of rules) {
     if (input.dev_lab_live_run_absent === true) continue;
     // The DIRECTORY, never its repoRoot: a worktree the line is about to create does not exist yet, and walking up
     // from it lands on the checkout holding it -- whose run is not this command's (2026-11-07). liverun resolves it.
-    liveReason = liveRunRefusal(input.cwd ? ruleTarget(rule, cmd, input.cwd) : null, sessionRoot);
+    // EVERY tree a mutating segment acts in, the session cwd only when the line names none (2026-11-25).
+    const targets = input.cwd ? ruleTargets(rule, cmd, input.cwd) : [];
+    liveReason = targets.map((target) => liveRunRefusal(target, sessionRoot, input.cwd)).find(Boolean) || '';
+    hit = liveReason !== '';
+  }
+  if (hit && rule.when === 'declared-repo') {
+    liveReason = declaredRepoRefusal(cmd, sessionRoot);
     hit = liveReason !== '';
   }
   if (hit && rule.severity === 'hint') {
-    hints.push(expand(rule.reason || rule.name, remedyCheckout(rule, cmd, input.cwd)));
+    // A hint names the TARGET's door as a refusal does (2026-11-22: a network verb in a sibling repo was handed the
+    // session repo's wrapper, a file the sibling does not have).
+    hints.push(reasonFor(rule, expand(rule.reason || rule.name, remedyCheckout(rule, cmd, input.cwd)), cmd, input.cwd || '', sessionRoot));
   } else if (hit) {
     // A PROBE (run_engine) names where its refusal is logged, '' for nowhere; the tool never sends the key.
     const probed = typeof input.dev_lab_metrics_root === 'string';

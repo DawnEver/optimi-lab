@@ -11,7 +11,7 @@ rows, 44 STAYS, 13 MOVES, 14 SPLITS). This is the same declaration for this repo
 DECLARATION ONLY: not one file is moved by the commit that lands it.
 
 THE TEST THAT DECIDES A ROW, taken from the family's and re-stated in this repo's nouns: **does this
-code name `optimi_lab` or an optimisation concept?** If it does, it is this repo's and it STAYS. If
+code name `optimi_lab` or an optimization concept?** If it does, it is this repo's and it STAYS. If
 it does not, it is a mechanism and it MOVES. The third answer is the interesting one: a file that
 does both must SPLIT, and naming the SEAM -- which half is family, which is local -- is more useful
 than forcing it into a box it does not fit.
@@ -25,7 +25,7 @@ three are more than bookkeeping:
    walk that reached nothing reports what a fully classified tree reports.
 2. A `STAYS` CLAIM MUST HAVE EVIDENCE -- the file names something this repo owns.
 3. A `MOVES` CLAIM MUST SURVIVE THE CONVERSE -- its CODE names nothing this repo owns, because
-   moving a file that does would carry an optimisation fact into a vendor-neutral package.
+   moving a file that does would carry an optimization fact into a vendor-neutral package.
 4. A `STAYS` OR `SPLITS` FILE MUST BE MOSTLY THIS REPO'S, BY DENSITY. Property 2 is a HIT test and a
    hit is one line; property 4 asks how much NON-repo code surrounds it. A label the author picks is
    not a measurement, so `SPLITS` answers to the SAME bar as `STAYS` -- an unfinished split is a
@@ -34,7 +34,7 @@ three are more than bookkeeping:
 WHAT THE MEASUREMENT CANNOT SEE, stated so a reader does not supply "everything":
 
 * IT COUNTS LINES, NOT MEANING, and property 4 reads CODE rather than prose: a docstring naming
-  optimisation forty times counts zero.
+  optimization forty times counts zero.
 * THE IDENTIFIER BOUNDARY CUTS BOTH WAYS. A repo fact written as a PATH, a NUMBER or a STRING
   LITERAL is invisible here. Several rows below are honest `BELOW_THE_BAR` entries for exactly that
   reason and say so.
@@ -140,7 +140,7 @@ REPO_NOUNS: Final = (
     'optimi_lab',
     'optimi',
     'optimization',
-    'optimisation',
+    'optimization',
     'optimizer',
     'optimizers',
     'objective',
@@ -199,7 +199,12 @@ SHELL_ROWS: Final[frozenset[str]] = frozenset()
 
 #: Keys are repo-relative POSIX paths -- DATA, so a row written on Windows matches on Linux.
 PLACEMENT: Final[dict[str, Placement]] = {
-    'tests/architecture/test_the_review_is_the_familys.py': Placement(
+    'tests/architecture/test_the_layout_is_declared.py': Placement(
+        STAYS,
+        'Thin binder: the layout floor of this checkout; the walk and refusal are famtests.layout. '
+        'MEASURED 2026-11-26: own=7 hits=0.',
+    ),
+    'tests/architecture/test_the_review_command_is_the_family_default.py': Placement(
         STAYS, 'Thin binder: the review table of this checkout; the refusal is famtests.reviewcommand.'
     ),
     'tests/architecture/test_modules_are_split_by_concept.py': Placement(
@@ -266,7 +271,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'walk, the docstring blanker, the delegation reader, the `Density` class and `measure_density` are '
         'DELETED from here -- what is left of the machinery is five BINDERS supplying the arguments the kit '
         'refuses to default. The row stays STAYS rather than becoming a SPLITS because there is no longer a '
-        'family half in it to split off. RE-MEASURED 2026-11-13 after the temp-prefix binder row: own=526 hits=45 -> 8.56%, up from own=523 hits=45 -> 8.60% on 2026-11-11 after the CI-workflow row named its workflow set, up from own=521 hits=45 -> 8.64% on 2026-11-07 after the no-CJK binder left for the always-on family test, down from own=527 hits=46 -> 8.73% the same day after the dated-anchor rows, up from own=525 hits=46 -> 8.76% on 2026-10-29 after the CI-workflow row, up from own=522 hits=46 -> 8.81% on 2026-10-27 after the A3 [tool.dev_lab] rename, down from own=524 hits=47 -> 8.97% on 2026-10-26 after the review-command binder row, up from own=523 hits=47 -> 8.99% on 2026-10-24 after the dev-lab 997e21a rows, up from '
+        'family half in it to split off. RE-MEASURED 2026-11-26 after the layout-binder row: own=534 hits=51 -> 9.55%, up from own=532 hits=51 -> 9.59% after integrate/main 5fe9ab7, down from own=536 hits=49 -> 9.14% after the private-box binder and BELOW_THE_BAR rows (optimi-lab #221) once the retired month-summary row left, down from own=538 hits=48 -> 8.92% earlier that day, up from own=526 hits=45 -> 8.56% on 2026-11-13 after the temp-prefix binder row, up from own=523 hits=45 -> 8.60% on 2026-11-11 after the CI-workflow row named its workflow set, up from own=521 hits=45 -> 8.64% on 2026-11-07 after the no-CJK binder left for the always-on family test, down from own=527 hits=46 -> 8.73% the same day after the dated-anchor rows, up from own=525 hits=46 -> 8.76% on 2026-10-29 after the CI-workflow row, up from own=522 hits=46 -> 8.81% on 2026-10-27 after the A3 [tool.dev_lab] rename, down from own=524 hits=47 -> 8.97% on 2026-10-26 after the review-command binder row, up from own=523 hits=47 -> 8.99% on 2026-10-24 after the dev-lab 997e21a rows, up from '
         'own=519 hits=47 -> 9.06% after dev-lab delegation and new binders on 2026-10-23, up from '
         'own=506 hits=45 -> 8.89% after the box-marker rows, up from own=505 hits=45 -> 8.91% after the architecture-reds re-reading, down from own=557 project=48 -> 8.62% after the P9 rows on P12 the same '
         'day, up from own=553 project=48 -> 8.68% earlier the same day, up from own=548 project=44 -> 8.58% '
@@ -287,7 +292,8 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'drop-with-a-reason -- already lives once in `dev_lab.dev.famconfig`, so what is left here is the '
         'lines that are facts about optimi-lab: the `usr/local/` tree, the viztracer `result.json`, the '
         "coredumpy `dumps/`, and this tree's section deltas. There is no family half left to cut. RE-MEASURED "
-        '2026-10-18 after the pre-commit artefact left the family: own=34 hits=1 -> 2.94%, down from own=69 '
+        '2026-11-26 after the Makefile and rgignore bases left the family: own=30 hits=1 -> 3.33%, down from '
+        'own=34 hits=1 -> 2.94% on 2026-10-18 after the pre-commit artifact left the family, down from own=69 '
         'repo=1 -> 1.45% on 2026-10-05 -- the extra hook ids and the stage-narrowing pin went with the YAML '
         '-- so it is under the binder ceiling and owes no `BELOW_THE_BAR` row.',
     ),
@@ -305,8 +311,8 @@ PLACEMENT: Final[dict[str, Placement]] = {
         STAYS,
         'THE DOMAIN FACT IS THE SUBJECT: a library of interchangeable parts IS a set of registries -- which '
         'regressor, which sampler, which direction -- and the failure it refuses is the silent one where an '
-        'unrecognised key falls back to a default and the caller gets a run it never asked for. That sentence '
-        'is false of every repo that is not an optimiser. RE-MEASURED 2026-11-08: own=38 hits=4 -> 10.53% (A1: the three model sets left with the models for learn-lab), down from own=42 hits=6 -> 14.29% on 2026-11-01 (the study algorithms and steering models joined the sets), up from own=38 hits=4 on 2026-10-18 and '
+        'unrecognized key falls back to a default and the caller gets a run it never asked for. That sentence '
+        'is false of every repo that is not an optimizer. RE-MEASURED 2026-11-08: own=38 hits=4 -> 10.53% (A1: the three model sets left with the models for learn-lab), down from own=42 hits=6 -> 14.29% on 2026-11-01 (the study algorithms and steering models joined the sets), up from own=38 hits=4 on 2026-10-18 and '
         'own=36 repo=4 on 2026-09-17, and under the ceiling as well.',
     ),
     'tests/architecture/test_a_pin_is_a_named_set.py': Placement(
@@ -354,7 +360,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'deleted public `optimi_lab` names outright, with no compat shim and no deprecation alias, and '
         'recorded which ones only in their commit messages. The scan that refuses a resurrection is small; '
         'the LIST of what was retired is the file, and it means nothing anywhere else. RE-MEASURED 2026-10-23 '
-        'after the development-kit migration, RE-MEASURED 2026-11-08 after A1 (the model package retired): own=125 hits=28 -> 22.40%, down from own=123 hits=36 -> 29.27%, itself up from own=111 repo=28 -> 25.23% after the '
+        'after the development-kit migration, RE-MEASURED 2026-11-22 after 1b78ac0 (the power-law fit spelling registered as retired): own=126 hits=28 -> 22.22%, down from own=125 hits=28 -> 22.40% on 2026-11-08 after A1 (the model package retired), down from own=123 hits=36 -> 29.27%, itself up from own=111 repo=28 -> 25.23% after the '
         'P12 retirements the same day, up from own=108 repo=25 -> 23.15% after the P8 retirements on '
         '2026-10-17, up from own=83 repo=8 -> 9.64% on 2026-10-03, up from own=78 repo=8 -> 10.26% on '
         '2026-09-19, itself down from own=80 repo=8 -> 10.00% on 2026-09-17. THE FIVE LINES ARE THE '
@@ -426,22 +432,16 @@ PLACEMENT: Final[dict[str, Placement]] = {
         '`assert_widths_are_the_named_set`, `assert_the_declaration_is_the_shape_the_ratchet_keys_on` and '
         "`assert_the_scanner_still_convicts` over `dev_lab.dev.docwidth`'s 120-column ceiling, corpus and two-sided "
         'ratchet; this file imports both and holds no arm of its own. THE ADOPTION IS RECORDED UPSTREAM AS A REFUSED '
-        'MERGE, which is why it is a neighbour of the CJK guard and not the same body: their surfaces share no name, '
+        'MERGE, which is why it is a neighbor of the CJK guard and not the same body: their surfaces share no name, '
         'this one keys its declaration by `path:line` where the other keys by FILE, and only this one has a ceiling on '
         "its hatch. LOCAL: this tree's corpus, its DECLARED set of over-width `path:line` sites (EMPTY -- no injected "
         "document has a line past the ceiling), that set's ceiling, and the "
-        'floor with its headroom. RE-MEASURED 2026-11-01: own=31 hits=0 with AGENTS.md and CLAUDE.md named in its corpus, up from own=29 on 2026-10-29 (the principles page) and own=25 on 2026-09-21, the scan-and-compare pair '
+        'floor with its headroom. RE-MEASURED 2026-11-26: own=28 hits=0 once the rules prefix left with the rules pages, down from own=31 hits=0 on 2026-11-01 with AGENTS.md and CLAUDE.md named in its corpus, up from own=29 on 2026-10-29 (the principles page) and own=25 on 2026-09-21, the scan-and-compare pair '
         'now one call to `assert_every_document_handed_in_was_read`, admitted by the 50-line binder '
         'ceiling. THE RELABEL COST THIS FILE ONE WORD AND THE WORD IS THE POINT. Property 2 refuses a STAYS with no '
         'repo noun anywhere in it, and this file had none -- it said "this repo" throughout and never said WHICH. That '
         'is the evidence the label is paid for, so the pronoun is now the name; no sentence was added to make a scan '
         'fire.',
-    ),
-    'tests/architecture/test_every_month_carries_its_plans.py': Placement(
-        STAYS,
-        'ADOPTED 2026-10-24 with dev-lab 1d74f38, and a binder from its first line: '
-        '`dev_lab.dev.famtests.monthsummary` publishes the reader, the verdict and the planted control; '
-        'what is local is the ONE memory tree this repo keeps and the first month it holds to the rule.',
     ),
     'tests/architecture/test_every_temp_entry_carries_the_family_prefix.py': Placement(
         STAYS,
@@ -460,7 +460,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'floors. THE CORRECTION THIS ROW RECORDED IN 2026-09-17 STANDS AND IS WHY THE ADOPTION IS NOT A MOVE '
         '-- the two copies were 33.2% identical, the LOWEST pair in the census, because the tree set is '
         'structural and differs per repo; the kit answered that by making the tree set a keyword with no '
-        'default. MEASURED 2026-09-19: own=21 hits=0, down from own=87, admitted by the binder ceiling. Its '
+        'default. RE-MEASURED 2026-11-26: own=23 hits=0, up from own=21 hits=0 on 2026-09-19, down from own=87, admitted by the binder ceiling. Its '
         '`BELOW_THE_BAR` entry was deleted on 2026-09-18 when its shortfall went away.',
     ),
     'tests/architecture/test_no_allow_entry_names_a_denied_shape.py': Placement(
@@ -502,7 +502,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
     ),
     'tests/architecture/test_the_pyproject_sections_are_owned.py': Placement(
         STAYS,
-        "ARRIVED 2026-10-04 with the consumer-facts merge: `famconfig.inspect_section` over this repo's [project] and pytest deltas, which live in `_famconfig.py`. MEASURED 2026-10-04: own=13 hits=0.",
+        "ARRIVED 2026-10-04 with the consumer-facts merge: `famconfig.inspect_section` over this repo's [project] and pytest deltas, which live in `_famconfig.py`. RE-MEASURED 2026-11-26: own=16 hits=0 with the pending sections read, up from own=13 hits=0 on 2026-10-04.",
     ),
     'tests/architecture/test_the_ruff_waivers_wider_than_an_ignore_are_declared.py': Placement(
         STAYS,
@@ -511,7 +511,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
     'tests/architecture/test_the_test_tree_collects_after_a_sync.py': Placement(
         STAYS,
         "ARRIVED 2026-10-04 with the consumer-facts merge: the family's `collectcensus` row for this repo's "
-        'test tree. RE-MEASURED 2026-11-08 after A1 (scikit-learn left the dev group): own=20 hits=2, down from own=21 hits=1 on 2026-10-23 after dependency-group adoption, itself up from own=20 hits=1 on 2026-10-04.',
+        'test tree. RE-MEASURED 2026-11-18 after the D42 adoption (unresolved pytest recorded): own=23 hits=2, up from own=20 hits=2 on 2026-11-08 after A1 (scikit-learn left the dev group), down from own=21 hits=1 on 2026-10-23 after dependency-group adoption, itself up from own=20 hits=1 on 2026-10-04.',
     ),
     'tests/architecture/test_no_reflection.py': Placement(
         STAYS,
@@ -542,7 +542,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         '2026-10-04 after NO-REFLECTION, and again that day after ONE-BRANCH-PER-SESSION, 2026-10-05 after '
         'AUTO-MODE-RUNS-THE-DOORS, 2026-10-07 after MERGE-DEVIATIONS-NAMED was admitted as a gap, 2026-10-09 '
         'after lab-commons 2cca293, and 2026-10-23 after current dev-lab rule adoption: '
-        'own=155 hits=3 -> 1.94% on 2026-11-13 (the dev-lab 6cc2d023 relock: WALLS-ARE-RECORDED, BASE-HOLDS-THE-MILESTONE and VERSION-TAG-NEEDS-APPROVAL mapped), up from own=152 hits=3 -> 1.97% on 2026-11-11 (the dev-lab #443 relock), up from own=151 hits=3 -> 1.99% on 2026-11-10 (LANDED-BRANCH-CONTINUES and NO-PUSH-ONTO-A-CLOSED-PR replaced the retired NO-PUSH-ONTO-A-LANDED-PR), up from own=150 hits=3 -> 2.00% on 2026-11-07 (NO-CJK-IN-TRACKED-SOURCE left for the always-on family test, PR-HEAD-IS-CURRENT joined), down from own=152 hits=3 -> 1.97% the same day (the PR-REVIEW rename and the WRITES-STAY-IN-THE-TREE row), up from own=149 hits=3 -> 2.01% on 2026-11-05 (the DRAFT-UNTIL-READY, FORGE-DOORS-ARE-CONSENT and NO-PUSH-ONTO-A-LANDED-PR rows), up from own=146 hits=3 -> 2.05% on 2026-10-29 (RECURSIVE-DELETE and PUSHED-HEAD-IS-WATCHED mapped to mechanisms), up from own=144 hits=3 -> 2.08% on 2026-10-26 (the ORIGIN-HOLDS-ONLY-DECLARED-BRANCHES row), up from own=143 hits=3 -> 2.10% on 2026-10-25 (the MERGE-RESOLUTION-DECLARED row), up from own=142 hits=3 -> 2.11% on 2026-10-24 (the MONTHLY-PLANS-CARRIED row), up from own=140 hits=3 -> 2.14% on 2026-10-23, up from own=116 repo=3 -> 2.59% on 2026-10-09, down from own=114 repo=3 -> '
+        'own=186 hits=3 -> 1.61% on 2026-11-26 after the relock`s fifteen rules were adopted or admitted, up from own=168 hits=3 -> 1.79% earlier that day (ONLY-VERSION-TAGS and DECLARED-LAYOUT adopted with the layout allow-list), up from own=166 hits=3 -> 1.81% the same day (MONTHLY-PLANS-CARRIED retired by the kit), down from own=168 hits=3 -> 1.79% on 2026-11-22 (the dev-lab 6f785fe7 relock: WORKTREE-NAMES-ITS-TASK and IMAGES-BY-ABSOLUTE-PATH adopted, SCHEDULER-ONLY-FOR-SERVING and SSH-HOST-KEY-DECLARED admitted absent on the user ruling of that day), up from own=164 hits=3 -> 1.83% on 2026-11-22 (the dev-lab e8646709 relock: TASK-HEARS-ITS-FORGE-EVENTS renamed, OUTPUT-HOLDS-NO-CODE and ALL-EXTRAS-REFUSED adopted), up from own=157 hits=3 -> 1.91% on 2026-11-18 (HEAVY-IS-THE-MAIN-SESSIONS and HOOK-UNDER-FIVE-SECONDS adopted), up from own=155 hits=3 -> 1.94% on 2026-11-13 (the dev-lab 6cc2d023 relock: WALLS-ARE-RECORDED, BASE-HOLDS-THE-MILESTONE and VERSION-TAG-NEEDS-APPROVAL mapped), up from own=152 hits=3 -> 1.97% on 2026-11-11 (the dev-lab #443 relock), up from own=151 hits=3 -> 1.99% on 2026-11-10 (LANDED-BRANCH-CONTINUES and NO-PUSH-ONTO-A-CLOSED-PR replaced the retired NO-PUSH-ONTO-A-LANDED-PR), up from own=150 hits=3 -> 2.00% on 2026-11-07 (NO-CJK-IN-TRACKED-SOURCE left for the always-on family test, PR-HEAD-IS-CURRENT joined), down from own=152 hits=3 -> 1.97% the same day (the PR-REVIEW rename and the WRITES-STAY-IN-THE-TREE row), up from own=149 hits=3 -> 2.01% on 2026-11-05 (the DRAFT-UNTIL-READY, FORGE-DOORS-ARE-CONSENT and NO-PUSH-ONTO-A-LANDED-PR rows), up from own=146 hits=3 -> 2.05% on 2026-10-29 (RECURSIVE-DELETE and PUSHED-HEAD-IS-WATCHED mapped to mechanisms), up from own=144 hits=3 -> 2.08% on 2026-10-26 (the ORIGIN-HOLDS-ONLY-DECLARED-BRANCHES row), up from own=143 hits=3 -> 2.10% on 2026-10-25 (the MERGE-RESOLUTION-DECLARED row), up from own=142 hits=3 -> 2.11% on 2026-10-24 (the MONTHLY-PLANS-CARRIED row), up from own=140 hits=3 -> 2.14% on 2026-10-23, up from own=116 repo=3 -> 2.59% on 2026-10-09, down from own=114 repo=3 -> '
         '2.63%, down from own=113 repo=3 -> 2.65%, down from own=111 repo=3 -> 2.70%, down from own=110 '
         'repo=3 -> 2.73%, down from own=108 repo=3 -> 2.78%, down from own=105 repo=3 -> 2.86%, up from '
         'own=102 repo=3 -> 2.94% earlier that day, up from own=100 repo=3 -> 3.00% on 2026-09-19, itself up '
@@ -570,7 +570,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'AND NO CALLER DEPENDED ON THE WEAKER READING: the six command-plus-rule rows were re-read against '
         "the real registry when the arm landed. LOCAL: optimi-lab's nine-name shipped set, the nine "
         'command-plus-rule rows and the six sanctioned exits. RE-MEASURED 2026-10-23 after adopting the two '
-        'new reset/stage guards and their controls: own=73 hits=1 on 2026-11-16 (BACKGROUND-SHELL-IS-BOUNDED pinned), up from own=72 hits=1 on 2026-11-13 (COMMIT-HOOKS-RUN pinned), up from own=71 hits=1 on 2026-11-10 (CONSENT-CODE-FROM-THE-USER and REMOTE-WRITE-THROUGH-A-DOOR pinned), up from own=69 hits=1 on 2026-11-07 (HPC-THROUGH-THE-DOOR and WRITES-STAY-IN-THE-TREE pinned), up from own=67 hits=1 on 2026-10-30 (the guard-is-live `workstation` marker dropped, user ruling 10-30), down from own=68 hits=1 on 2026-10-29 (two engine-only `workstation` markers dropped), down from own=69 hits=1 on 2026-10-26 (REVIEW-STATUS-VIA-DOORS pinned), up from own=68 hits=1 on 2026-10-25 (WORKTREE-BASE-IS-EXPLICIT is a hint now, its deny probe row gone), down from own=69 hits=1 on 2026-10-25 (BARE-PYTHON pinned), up from own=68 hits=1 on 2026-10-24 (TREE-HAS-A-LIVE-RUN pinned), up from own=67 hits=1 on 2026-10-23, up from own=61 hits=0 on 2026-10-19, '
+        'new reset/stage guards and their controls: own=86 hits=1 on 2026-11-26 with ENVIRONMENT-THROUGH-DEP pinned, up from own=85 hits=1 earlier that day (the relock to current heads), up from own=81 hits=1 on 2026-11-22 (the dev-lab 6f785fe7 relock: MAIN-ONLY-DOOR and WORKTREE-NAMES-ITS-TASK pinned), up from own=79 hits=1 on 2026-11-22 (FAMILY-REPO-IS-CHECKED-OUT, MACHINE-FILE-IS-RENDERED and OUTPUT-HOLDS-NO-CODE pinned), up from own=76 hits=1 on 2026-11-18 (CI-CRON-NEEDS-CONSENT, HEAVY-IS-THE-MAIN-SESSIONS and TRACKED-CITES-NO-EPHEMERAL pinned), up from own=73 hits=1 on 2026-11-16 (BACKGROUND-SHELL-IS-BOUNDED pinned), up from own=72 hits=1 on 2026-11-13 (COMMIT-HOOKS-RUN pinned), up from own=71 hits=1 on 2026-11-10 (CONSENT-CODE-FROM-THE-USER and REMOTE-WRITE-THROUGH-A-DOOR pinned), up from own=69 hits=1 on 2026-11-07 (HPC-THROUGH-THE-DOOR and WRITES-STAY-IN-THE-TREE pinned), up from own=67 hits=1 on 2026-10-30 (the guard-is-live `workstation` marker dropped, user ruling 10-30), down from own=68 hits=1 on 2026-10-29 (two engine-only `workstation` markers dropped), down from own=69 hits=1 on 2026-10-26 (REVIEW-STATUS-VIA-DOORS pinned), up from own=68 hits=1 on 2026-10-25 (WORKTREE-BASE-IS-EXPLICIT is a hint now, its deny probe row gone), down from own=69 hits=1 on 2026-10-25 (BARE-PYTHON pinned), up from own=68 hits=1 on 2026-10-24 (TREE-HAS-A-LIVE-RUN pinned), up from own=67 hits=1 on 2026-10-23, up from own=61 hits=0 on 2026-10-19, '
         'up from own=58 on 2026-10-18 after SUBAGENT-NO-PUSH and REPORTS-LIVE-IN-MEMORY, up from own=57 on 2026-10-09, up from own=55 on '
         '2026-10-05, up from own=52 on 2026-10-03 after the progressive injected-text control was adopted, '
         'itself up from own=50 on 2026-10-01 by the two names lab-commons 9ce57c3 shipped (BARE-INTERPRETER, '
@@ -592,18 +592,18 @@ PLACEMENT: Final[dict[str, Placement]] = {
     'tests/architecture/test_the_family_config_is_rendered.py': Placement(
         STAYS,
         'EXECUTED 2026-09-17, RE-READ 2026-09-19 AND 2026-10-18. The verdict half is '
-        '`dev_lab.dev.famtests.configrender` and this file drives its arms over every declared artefact. '
+        '`dev_lab.dev.famtests.configrender` and this file drives its arms over every declared artifact. '
         'LOCAL: the directory floor, the re-render remedy, the planted edit and the agreed modes. RE-MEASURED '
         '2026-10-18: own=30 hits=0 -> 0.00%, down from own=67 on 2026-09-19 -- the pre-commit engine arms '
-        'left with the retired YAML artefact -- so it is twenty lines under the binder ceiling and its '
+        'left with the retired YAML artifact -- so it is twenty lines under the binder ceiling and its '
         '`BELOW_THE_BAR` entry is deleted with the shortfall.',
     ),
     'tests/architecture/test_the_ci_workflow_is_rendered.py': Placement(
         STAYS,
         'A BINDER over `dev_lab.dev.ciworkflows`, adopted 2026-10-29 with the GitHub Actions PR lifecycle: '
         'the renderer, the family workflow template and the drift reader are upstream. LOCAL: that this '
-        'checkout runs the named set of family PR-lifecycle workflows (review-prepare.yml as a judge repo), and '
-        'that each committed file is its rendering. RE-MEASURED 2026-11-12: own=10 hits=0, down from own=11 on 2026-11-11, up from own=5 on '
+        'checkout runs the named set of family PR-lifecycle workflows (review-prepare.yml left it on 2026-11-21, retired by D77), and '
+        'that each committed file is its rendering. RE-MEASURED 2026-11-22: own=9 hits=0, down from own=10 on 2026-11-12, down from own=11 on 2026-11-11, up from own=5 on '
         '2026-10-29 by the named workflow set, far under the 50-line binder ceiling.',
     ),
     'tests/architecture/test_the_declared_hooks_are_installed.py': Placement(
@@ -622,8 +622,17 @@ PLACEMENT: Final[dict[str, Placement]] = {
         "upstream. LOCAL: the repo name the report prints, `scripts/dep.py`'s anchor adapter and port, the "
         "dated `verify/verify-*.log` shape, the box-ledger isolation for the arms' own seats, and the one JOIN the "
         'kit cannot ask -- that the anchors are read from the directory the verdict entry point writes. '
-        'RE-MEASURED 2026-11-07: own=50 hits=1 -> 2.00% after the anchors moved to the output tree, up from own=49 on '
-        '2026-10-07, AT the binder ceiling.',
+        'RE-MEASURED 2026-11-26: own=54 hits=1 -> 1.85% with the private box machine file (optimi-lab #221), '
+        'up from own=50 hits=1 on 2026-11-07 after the anchors moved to the output tree, up from own=49 on '
+        '2026-10-07; four lines over the binder ceiling, recorded in BELOW_THE_BAR.',
+    ),
+    'tests/architecture/test_the_private_box_keeps_its_own_floor.py': Placement(
+        STAYS,
+        'A BINDER over `lab_commons.box.disk.verdict` and `lab_commons.storage.free_floor`: it proves the '
+        'dependency-door module machine file, not the host free disk, decides whether its private box is '
+        'refused (optimi-lab #221), with the 50 GiB default as the planted control. LOCAL: that module machine file '
+        'and the hosted runner free disk. MEASURED 2026-11-26: own=19 hits=0, far '
+        'under the binder ceiling.',
     ),
     'tests/architecture/test_the_migration_boundary_is_declared.py': Placement(
         STAYS,
@@ -647,9 +656,10 @@ PLACEMENT: Final[dict[str, Placement]] = {
         "than supporting one: MEASURED 2026-09-17, this file and the sibling lab's same-named module are 462 "
         'lines together with 410 differing -- 89% DIFFERENT, so the shared name is not shared code. '
         "Its three properties are stated in this package's terms and its size band is this "
-        "package's datum (320, measured against a largest module of 261). RE-MEASURED 2026-10-17: "
-        'own=162 repo=1 -> 0.62% (re-measured 2026-10-17), up from own=161 on 2026-09-19, up from own=153 repo=1 -> 0.65% on 2026-09-17, a '
-        '`BELOW_THE_BAR` row.',
+        "package's datum (320, measured against a largest module of 261). RE-MEASURED 2026-11-26: "
+        'own=174 hits=10 -> 5.75%, over the bar since its LAZY_IMPORT_PINS name the optimi_lab solver modules, '
+        'up from own=162 repo=1 -> 0.62% on 2026-10-17 and own=153 repo=1 -> 0.65% on 2026-09-17, when it was '
+        'a `BELOW_THE_BAR` row.',
     ),
     'tests/architecture/test_the_rules_pages_are_a_ratchet.py': Placement(
         STAYS,
@@ -666,7 +676,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'with no evidence value. THE SWAP WAS NOT A RENAME: exactly ONE of the six public names survived the '
         'move (`ratchet_breaks`; `rule_pages` became `page_lines`, and every repo fact became a keyword with '
         'no default), so every call site was re-read against the new signatures rather than mapped. '
-        'RE-MEASURED 2026-10-29: own=26 hits=0 with the principles pin, up from own=25 on 2026-09-19, well under the 50-line binder ceiling and justified as a '
+        'RE-MEASURED 2026-11-26: own=23 hits=0 once the corpus became AGENTS.md alone, down from own=26 hits=0 on 2026-10-29 with the principles pin, up from own=25 on 2026-09-19, well under the 50-line binder ceiling and justified as a '
         'binder rather than by density; what is left is four numbers and two paths, the shape the noun scan '
         'cannot see. THE CENSUS MISS THIS ROW RECORDED IS CLOSED, AND THE RECORD IS KEPT BECAUSE THE MISS WAS '
         'WORTH MORE THAN THE ROW. On kit `0.2.2.dev71+gf6c46bb90` `supersede.take_census` graded this pair '
@@ -705,6 +715,11 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'nobody imports, and an unimported kit module is not the only stale shape -- a ROSTER ROW nobody '
         're-reads is the other, and no mechanism here catches it. That gap is named in the row for '
         '`test_a_pin_is_a_named_set.py`, not closed by this one.',
+    ),
+    'tests/architecture/test_importing_optimi_lab_stays_light.py': Placement(
+        STAYS,
+        "THE IMPORT BUDGET IS THIS PACKAGE'S OWN: which modules `import optimi_lab` may load, and how many. "
+        'It names optimi_lab and the optimi_lab solvers whose surrogate imports are deferred.',
     ),
     'tests/architecture/test_equation_solving_is_numerics_labs.py': Placement(
         STAYS,
@@ -780,7 +795,7 @@ def nouns_in_prose(rel: str, root: Path | None = None) -> set[str]:
     """Every repo noun anywhere in *rel*, PROSE INCLUDED -- what property 2 reads.
 
     Property 2 asks only whether evidence EXISTS, and it is deliberately the generous reading: a
-    file that explains in its docstring which optimisation fact it is about has said something true.
+    file that explains in its docstring which optimization fact it is about has said something true.
     That generosity is exactly why property 4 exists, and section 4's own controls pin that prose
     buys no DENSITY. Renamed from `nouns_in` in the same edit that adopted the kit, because the kit
     publishes a `nouns_in` that takes TEXT and this one takes a PATH -- one spelling for two
@@ -867,14 +882,15 @@ CEILING_REFUSES: Final = 67
 #: is TIGHT -- 3.06% clears it by six hundredths -- which is stated rather than hidden: a bar this
 #: close to a live row is a bar whose next re-measurement may move a label. All four rosters in the
 #: family measured 3.0 independently and the kit STILL does not ship it: four independent
-#: measurements of a number are evidence FOR the number, not a licence to stop measuring it.
+#: measurements of a number are evidence FOR the number, not a license to stop measuring it.
 MIN_REPO_DENSITY_PCT: Final = 3.0
 
 #: `test_optimi_lab_adopts_the_shared_registry.py`, 3.06% -- the SMALLEST percentage the bar must
 #: ADMIT, and the tightest bracket in the family.
 MINIMUM_ADMITS: Final = 3.06
 
-#: `test_the_public_surface_is_declared.py`, 0.65% -- the LARGEST percentage the bar must REFUSE.
+#: `test_the_public_surface_is_declared.py`, 0.65% when the interval was bounded (2026-09-17) -- the
+#: LARGEST percentage the bar must REFUSE. The calibration reading is not re-taken.
 MINIMUM_REFUSES: Final = 0.65
 
 #: THE SHORTFALL ON RECORD. FOUR `STAYS` rows fail the density guard today, and the count is
@@ -899,10 +915,17 @@ MINIMUM_REFUSES: Final = 0.65
 #:
 #: CONFIDENCE IS NOT UNIFORM AND SAYING SO IS THE POINT. ONE reads 0.00% -- re-measured 2026-09-19,
 #: down from four as the adopting rows left -- which is the same reading a
-#: genuine misclassification gives. `test_the_runtime_stays_pure.py` (1.52%),
-#: `test_the_public_surface_is_declared.py` (0.62%) and the registry adoption (2.27%) sit under the
-#: bar with hits (re-read 2026-10-18, when `_famconfig.py` left the set under the binder ceiling), and for those this says "no evidence of density", never "this row is wrong".
+#: genuine misclassification gives. `test_the_runtime_stays_pure.py` (1.52%) and the registry
+#: adoption (2.27%) sit under the bar with hits (re-read 2026-10-18, when `_famconfig.py` left the set under the binder ceiling), and for those this says "no evidence of density", never "this row is wrong".
+#: `test_the_public_surface_is_declared.py` LEFT on 2026-11-26 (own=174 hits=10 -> 5.75%): its
+#: LAZY_IMPORT_PINS now name the optimi_lab solver modules whose surrogate imports are deferred.
 BELOW_THE_BAR: Final[dict[str, str]] = {
+    'tests/architecture/test_the_dependency_door_is_wired.py': (
+        'MEASURED 2026-11-26: own=54 hits=1 -> 1.85%, four lines over the binder ceiling. The four are the '
+        'private box machine file (optimi-lab #221): a TOML string and the fixture lines that declare it, '
+        'which no noun scan sees. THE SEAM IT OWES is upstream: dev-lab ships its own `_a_box_of_its_own` '
+        'only in its tests/conftest.py; a `dev_lab.dev.famtests` fixture would leave one import here.'
+    ),
     'tests/architecture/test_equation_solving_is_numerics_labs.py': (
         'MEASURED 2026-10-18: own=57 hits=1 -> 1.75%, seven lines over the binder ceiling. The lines are '
         "the KERNEL NAME list -- numerics-lab's nouns (line search, trust region, quasi-Newton, Krylov, "
@@ -931,15 +954,6 @@ BELOW_THE_BAR: Final[dict[str, str]] = {
         'WORKTREES-STAY-INSIDE, RECURSIVE-GREP, REPORTS-LIVE-IN-MEMORY and the rest) added to the shipped-set '
         'pin -- rule IDs, which no noun scan sees. THE SEAM IT OWES is upstream: the shipped set is derivable '
         'from the adoption plus the registry, leaving only the exits here.'
-    ),
-    'tests/architecture/test_the_public_surface_is_declared.py': (
-        'RE-MEASURED 2026-10-17: own=162 repo=1 -> 0.62%, up from own=161 on 2026-09-19, up from own=153 repo=1 -> 0.65% on '
-        '2026-09-17 -- far under the bar and far over the ceiling. '
-        'THE READING IS HONEST AND THE ROW SAYS WHAT IT MISSES: this file scans `src/optimi_lab` '
-        'and reports module names, so its repo facts are a PATH and the strings it prints. THE '
-        'REMEDY IS NOT A MOVE -- the twin comparison refutes that outright (89% of the lines across '
-        'this file and the sibling lab\'s same-named module differ). At 0.65% this is "no evidence of '
-        'density", not "this row is wrong".'
     ),
     'tests/architecture/test_the_runtime_stays_pure.py': (
         'RE-MEASURED 2026-10-18: own=125 repo=2 -> 1.6%, up from own=109 repo=1 -> 0.92% (P12) the same day, down from own=90 repo=1 -> 1.11% on 2026-10-17, down from own=84 repo=2 -> 2.38% on 2026-09-19, from own=86 repo=2 -> 2.33% on '

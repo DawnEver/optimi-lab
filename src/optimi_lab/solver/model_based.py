@@ -1,10 +1,10 @@
-"""The shell every Gaussian-process solver of P11 shares, and the one acquisition maximiser.
+"""The shell every Gaussian-process solver of P11 shares, and the one acquisition maximizer.
 
 THE LOOP. ``initial`` points of a maximin Latin hypercube (unit cube) are asked first; after that,
-each pick refits the models on every OK told point -- objectives in the MINIMISED frame, each
+each pick refits the models on every OK told point -- objectives in the MINIMIZED frame, each
 :class:`~optimi_lab.problem.BlackBox` constraint as its signed scaled margin (``<= 0`` satisfied,
-:func:`margins`) -- and maximises an acquisition (:mod:`optimi_lab.operator.acquisition`) with
-:func:`maximise`: ``candidates`` scrambled Sobol points scored, the best ``polish`` of them polished by
+:func:`margins`) -- and maximizes an acquisition (:mod:`optimi_lab.operator.acquisition`) with
+:func:`maximize`: ``candidates`` scrambled Sobol points scored, the best ``polish`` of them polished by
 numerics-lab's L-BFGS (``minimize_lbfgs``) in logit coordinates of the box, on central differences
 of the acquisition -- the MODEL is differenced, never the oracle.
 
@@ -18,10 +18,10 @@ OBSERVED, NEVER PREDICTED (B0-08). :attr:`ModelBased.front` (and each solver's `
 told OK results: a prediction steers an ask and is never reported.
 
 A told point that is not OK leaves the pending set and the data alike. :func:`require_modelable` is
-the one readiness check: a space with conditional variables or unembedded categoricals is modelled
+the one readiness check: a space with conditional variables or unembedded categoricals is modeled
 through the declared ``embedding`` (:class:`optimi_lab.problem.Embedding`) and refused without one;
 a Chance constraint is refused (a model estimates no probability); any other constraint than
-BlackBox is refused, naming the ``penalise`` transform.
+BlackBox is refused, naming the ``penalize`` transform.
 
 ROBUST (a problem declaring :class:`~optimi_lab.problem.Uncertainty`). ``scenarios`` draws are taken
 once from the seed and shared by every design (:class:`optimi_lab.solver.scenarios.Scenarios`); a
@@ -32,14 +32,14 @@ predicted mean, and :attr:`ModelBased.front` reports observed risk rows. A desig
 not OK is dropped whole.
 """
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import numpy as np
 from lab_commons.outcomes import Status
-from learn_lab.models.response import FittedGaussianProcess, GaussianProcess
-from learn_lab.models.response.likelihood import Box
 from learn_lab.validity import BoxEnvelope
 from numerics_lab.minimize import minimize_lbfgs
 
@@ -50,7 +50,10 @@ from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.problem import BlackBox, Chance, Embedding, Problem, Relation
 from optimi_lab.solver.scenarios import Scenarios
 
-__all__ = ['Acquisition', 'ModelBased', 'margins', 'maximise', 'refuse_uncertainty', 'require_modelable']
+if TYPE_CHECKING:
+    from learn_lab.models.response import FittedGaussianProcess, GaussianProcess
+
+__all__ = ['Acquisition', 'ModelBased', 'margins', 'maximize', 'refuse_uncertainty', 'require_modelable']
 
 #: Unit-cube rows ``(n, d)`` -> one score per row ``(n,)``, larger is better.
 Acquisition = Callable[[np.ndarray], np.ndarray]
@@ -68,7 +71,7 @@ def margins(problem: Problem, result: Result) -> np.ndarray:
     return np.array(rows)
 
 
-def maximise(
+def maximize(
     acquisition: Acquisition,
     width: int,
     *,
@@ -79,6 +82,8 @@ def maximise(
     hi: np.ndarray | None = None,
 ) -> np.ndarray:
     """The best point found for *acquisition* inside ``[lo, hi]`` (default the unit cube): Sobol, then L-BFGS."""
+    from learn_lab.models.response.likelihood import Box  # noqa: PLC0415 -- heavy-optional: loads scipy.interpolate/optimize; deferred to the call
+
     lo = np.zeros(width) if lo is None else np.asarray(lo, dtype=float)
     hi = np.ones(width) if hi is None else np.asarray(hi, dtype=float)
     points = lo + (hi - lo) * sobol(candidates, width, rng=rng)
@@ -108,19 +113,19 @@ def require_modelable(problem: Problem, *, constraints: bool, embedding: Embeddi
 
     A conditional or unembedded variable needs a declared *embedding*; a Chance constraint is
     refused (a model estimates no probability); with ``constraints=False`` every constraint is
-    refused, naming the ``penalise`` transform.
+    refused, naming the ``penalize`` transform.
     """
     embedding = Embedding.declared(problem.space, embedding)
     chance = [c.name for c in problem.constraints if isinstance(c, Chance)]
     if chance:
         refuse(
-            f'a model estimates no probability, so Chance constraints {chance} cannot be modelled; '
+            f'a model estimates no probability, so Chance constraints {chance} cannot be modeled; '
             f'a population solver estimates them over its scenarios'
         )
     foreign = [c.name for c in problem.constraints if not (constraints and isinstance(c, BlackBox))]
     if foreign:
         kind = 'BlackBox constraints only' if constraints else 'no constraint'
-        refuse(f'this solver models {kind}; apply optimi_lab.oracle.penalise to {foreign}')
+        refuse(f'this solver models {kind}; apply optimi_lab.oracle.penalize to {foreign}')
     return embedding
 
 
@@ -149,6 +154,8 @@ class ModelBased(ABC):
         scenarios: int | None = None,
         embedding: Embedding | None = None,
     ) -> None:
+        from learn_lab.models.response import GaussianProcess  # noqa: PLC0415 -- heavy-optional: loads scipy.interpolate/optimize; deferred to the call
+
         self._embedding = require_modelable(problem, constraints=True, embedding=embedding)
         if surrogate is not None and not isinstance(surrogate, GaussianProcess):
             refuse(f'the acquisitions read a joint posterior and fantasies; pass a GaussianProcess, got {surrogate!r}')
@@ -291,8 +298,8 @@ class ModelBased(ABC):
 
         return log_pf
 
-    def _maximise(self, acquisition: Acquisition) -> np.ndarray:
-        return maximise(acquisition, self._width, rng=self._rng, candidates=self._candidates, polish=self._polish)
+    def _maximize(self, acquisition: Acquisition) -> np.ndarray:
+        return maximize(acquisition, self._width, rng=self._rng, candidates=self._candidates, polish=self._polish)
 
     def _propose(self, count: int) -> np.ndarray:
         """*count* picks, each conditioned on the pending points and on the picks before it."""

@@ -2,7 +2,7 @@
 
 An NSGA-II generation (SBX + polynomial mutation, tournament mating, fronts-and-crowding survival)
 breeds ``oversample`` times the offspring it will ask. A surrogate fitted on EVERY told OK row so
-far -- the minimised (or scalarised) objectives, and the total scaled violation as one more output
+far -- the minimized (or scalarised) objectives, and the total scaled violation as one more output
 when the problem has constraints -- predicts each child, and the solver's own survival operator
 picks the children to ask from the predicted rows:
 
@@ -16,7 +16,6 @@ prescreened GA. The rebuilt 0.3 idea, now any L6 surrogate (:mod:`learn_lab.mode
 """
 
 import numpy as np
-from learn_lab.models.response import GaussianProcess
 from learn_lab.protocol import Give, Surrogate
 from learn_lab.validity import BoxEnvelope
 
@@ -43,6 +42,8 @@ class Prescreened(EvolutionarySolver):
         kappa: float = 1.0,
         **base: object,
     ) -> None:
+        from learn_lab.models.response import GaussianProcess  # noqa: PLC0415 -- heavy-optional: loads scipy.interpolate/optimize; deferred to the call
+
         surrogate = surrogate or GaussianProcess(restarts=0)
         if oversample < 1 or not kappa >= 0.0:
             refuse(f'oversample is >= 1 and kappa >= 0, got {oversample!r} and {kappa!r}')

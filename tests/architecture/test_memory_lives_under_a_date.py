@@ -14,7 +14,7 @@ here is the half the kit refuses to guess -- every repo fact arrives as a keywor
 default, and this file is where optimi-lab's five answers are written down: which trees, what is not
 an entry, what is never walked, and the two numbers that bound the population.
 
-THE SILENT ENTRY IS NOW ITS OWN POPULATION, AND THAT IS A BEHAVIOUR CHANGE RATHER THAN A SWAP. This
+THE SILENT ENTRY IS NOW ITS OWN POPULATION, AND THAT IS A BEHAVIOR CHANGE RATHER THAN A SWAP. This
 file used to fold "no `created:` field" into `date_disagreements` as the reason string ``no
 `created:` field``, so one assertion carried two populations and a pin over it could not have said
 which half moved. The kit splits them -- :func:`~dev_lab.dev.famtests.datedmemory.silent` and
@@ -60,21 +60,37 @@ MEMORY_TREES: Final = ('.claude/memory',)
 #: SECOND CHECKOUTS of this repo, so the walk found a `.claude/memory` under each of them and
 #: reported trees that "appeared" -- a reading about which lanes are open on this box rather than
 #: about this tree. It is not authored content either, which is what this set is for.
-NOT_WALKED: Final = frozenset({'.git', '.venv', '__pycache__', 'node_modules', 'worktrees'})
+#: `output` is the git-ignored generated tree, and since D27 it holds the test runner's temp dirs,
+#: whose planted `.claude/memory` fixtures are a running test's sandbox, not a fork of this record.
+NOT_WALKED: Final = frozenset({'.git', '.venv', '__pycache__', 'node_modules', 'output', 'worktrees'})
 
 #: NOT ENTRIES. `_meta.json` is written beside the entries by the memory tooling and reaches no index
 #: and no other checkout; `.gitkeep` is how an empty tree stays tracked at all. Neither is a record
 #: somebody wrote, and a real fork is in neither set and is still caught.
+#:
+#: THE TWO MONTH SUMMARIES are no entry either: dev-lab's SUMMARY-RETIRED (user ruling 2026-11-24)
+#: retires `<yyyy>/<mm>/SUMMARY-*.md` as a format that is "no entry". Its door is to delete the file
+#: or move it into a dated entry; memory is immutable, so that move waits for the user's approval,
+#: and until then each is named here by its exact filename so a new summary still reds.
 NON_ENTRY_NAMES: Final = frozenset({'_meta.json', '.gitkeep'})
 
 #: THE SILENT ENTRIES ON RECORD -- dated markdown carrying no `created:` field. EMPTY is accepted
 #: here and is the state the ratchet exists to REACH; what stops it being vacuous is the entry floor
 #: above, which the check binds before it compares anything.
-MEMORY_FRONTMATTER_DEBT: Final[frozenset[str]] = frozenset()
+MEMORY_FRONTMATTER_DEBT: Final[frozenset[str]] = frozenset({
+    # memory is immutable: the entry landed without the field; its amendment needs the user's approval
+    '.claude/memory/2026/11/23/stale-lanes-and-hold-tags-discarded-by-the-one-day-ruling.md',
+    # the memory door's delete record is written without the field (a dev-lab door defect, reported)
+    '.claude/memory/2026/11/26/month-summaries-moved.md',
+})
 
 #: THE ENTRIES WHOSE HEADER CONTRADICTS THEIR DIRECTORY, pinned WITH the date each one claims: a name
 #: alone cannot tell a copied-forward header from a moved directory.
-MEMORY_DATE_DISAGREEMENT: Final[dict[str, str]] = {}
+MEMORY_DATE_DISAGREEMENT: Final[dict[str, str]] = {
+    # moved forward on 2026-11-26 (user): each keeps the date its summary was written
+    '.claude/memory/2026/11/26/month-summary-2026-10.md': '2026-10-23',
+    '.claude/memory/2026/11/26/month-summary-2026-11.md': '2026-11-07',
+}
 
 
 def scan() -> datedmemory.MemoryScan:

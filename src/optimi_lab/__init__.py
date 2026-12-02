@@ -4,15 +4,16 @@
     -> run (L9) -> study (L10)
 
 1. **What is decided** -- :mod:`optimi_lab.problem`: a :class:`Space` of Real, Integer, Categorical
-   and Field variables, objectives with a fixed normalisation, five constraint kinds, and an
+   and Field variables, objectives with a fixed normalization, five constraint kinds, and an
    ``outcomes.Identity`` per problem and per design.
 2. **What an evaluator answers** -- :mod:`optimi_lab.oracle`: a :class:`Result` is a
    ``lab_commons.outcomes.Cell`` (status, values, reason, evidence, cost) plus derivatives. A point
    that did not compute carries a status and a reason, never a number.
 3. **What was learned** -- :mod:`optimi_lab.archive`: views over one ``outcomes.Record``.
 4. **How a solver searches** -- :mod:`optimi_lab.solver`: a :class:`GradientSolver` runs a gradient
-   method (L-BFGS-B, SQP, interior point, MMA, MGDA, ...) built on numerics-lab's line searches,
-   trust regions, quasi-Newton updates and KKT solves.
+   method (L-BFGS-B, SQP, interior point, MMA, MGDA, ...) built on this library's trust regions and
+   dense quasi-Newton models (:mod:`optimi_lab.operator`) and numerics-lab's line searches, L-BFGS
+   memory, Krylov methods and KKT solves.
 5. **How a run proceeds** -- :func:`run`: ask, dispatch, file, tell, until a named reason stops it;
    an interrupted run resumes by replaying its record.
 6. **What a caller decides around it** -- :mod:`optimi_lab.policy`: batch budgets, variation rates,
