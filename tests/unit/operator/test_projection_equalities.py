@@ -16,7 +16,7 @@ def test_redundant_held_rows_preserve_the_affine_solution_set() -> None:
 
 
 def test_contradictory_held_rows_are_not_silently_dropped() -> None:
-    with pytest.raises(Refusal, match='hard QP equalities are inconsistent'):
+    with pytest.raises(Refusal, match='requested residual tolerance'):
         projection_equalities(np.array([[1.0, 0.0], [1.0, 0.0]]), np.array([1.0, -1.0]), atol=1e-10)
 
 
@@ -37,3 +37,19 @@ def test_independent_row_directions_survive_separate_changes_of_units() -> None:
     rows, rhs = projection_equalities(original, original @ target, atol=1e-10)
     assert rows.shape == (2, 2)
     np.testing.assert_allclose(rows.T @ rhs, target, atol=1e-12, rtol=0)
+
+
+def test_repeated_oblique_rows_return_a_witness_in_original_units() -> None:
+    original = np.repeat(np.array([[2.0**80], [1.0], [2.0**-80]]), 2, axis=1)
+    target = original @ np.array([0.25, 0.25])
+    rows, rhs = projection_equalities(original, target, atol=1e-10)
+    assert rows.shape == (1, 2)
+    np.testing.assert_allclose(original @ (rows.T @ rhs), target, atol=1e-10, rtol=0)
+
+
+def test_one_ulp_conflict_between_huge_repeated_rows_is_not_roundoff_slack() -> None:
+    original = np.full((2, 2), 2.0**80)
+    target = original @ np.array([0.25, 0.25])
+    target[1] = np.nextafter(target[0], np.inf)
+    with pytest.raises(Refusal, match='requested residual tolerance'):
+        projection_equalities(original, target, atol=1e-10)

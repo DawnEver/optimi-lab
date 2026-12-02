@@ -26,9 +26,19 @@ def projection_equalities(rows: np.ndarray, rhs: np.ndarray, *, atol: float) -> 
         refuse('hard equality right-hand side exceeds the representable row scale')
     u, s, vt = np.linalg.svd(a / scale[:, None], full_matrices=False)
     rank = int(np.count_nonzero(s > np.finfo(float).eps * max(a.shape) * s.max(initial=0.0)))
-    basis = u[:, :rank]
-    coords = basis.T @ scaled_rhs
-    if np.max(np.abs(b - (basis @ coords) * scale), initial=0.0) > atol:
-        msg = 'the hard QP equalities are inconsistent'
-        refuse(msg)
-    return vt[:rank], coords / s[:rank]
+    rows_out = vt[:rank]
+    left = u[:, :rank].T
+    rhs_out = (left @ scaled_rhs) / s[:rank]
+    # Judge the witness the caller can reconstruct, not U @ U.T @ scaled_rhs:
+    # the two paths round differently, which matters in the original row units.
+    previous = np.inf
+    while True:
+        with np.errstate(over='ignore', invalid='ignore'):
+            residual = b - a @ (rows_out.T @ rhs_out)
+            largest = np.max(np.abs(residual), initial=0.0)
+            if largest <= atol:
+                return rows_out, rhs_out
+            if not np.isfinite(largest) or largest >= previous:
+                refuse('no hard QP equality witness found at the requested residual tolerance')
+            previous = largest
+            rhs_out = rhs_out + (left @ (residual / scale)) / s[:rank]
