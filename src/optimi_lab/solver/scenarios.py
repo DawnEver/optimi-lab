@@ -36,7 +36,7 @@ class Scenarios:
     @classmethod
     def of(
         cls, problem: Problem, risk: Risk | None, scenarios: int | None, rng: np.random.Generator
-    ) -> 'Scenarios | None':
+    ) -> Scenarios | None:
         if problem.uncertainty is None:
             if risk is not None or scenarios is not None:
                 refuse('risk= and scenarios= estimate over the problem uncertainty, and the problem declares none')
