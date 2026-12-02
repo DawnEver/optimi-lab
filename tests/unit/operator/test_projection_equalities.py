@@ -29,3 +29,11 @@ def test_strong_objective_does_not_trade_a_redundant_winding_equality() -> None:
     assert step.feasible
     np.testing.assert_allclose(step.x, [1.0, -1.0], atol=1e-10, rtol=0)
     np.testing.assert_allclose(original @ step.x, [0.0, 0.0], atol=1e-10, rtol=0)
+
+
+def test_independent_row_directions_survive_separate_changes_of_units() -> None:
+    original = np.diag([2.0**80, 2.0**-80])
+    target = np.array([0.0, 0.25])
+    rows, rhs = projection_equalities(original, original @ target, atol=1e-10)
+    assert rows.shape == (2, 2)
+    np.testing.assert_allclose(rows.T @ rhs, target, atol=1e-12, rtol=0)

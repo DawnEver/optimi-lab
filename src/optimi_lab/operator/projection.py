@@ -17,11 +17,18 @@ def projection_equalities(rows: np.ndarray, rhs: np.ndarray, *, atol: float) -> 
     if not np.isfinite(atol) or atol < 0 or not np.isfinite(a).all() or not np.isfinite(b).all():
         msg = 'hard equality data must be finite and the residual tolerance nonnegative'
         refuse(msg)
-    u, s, vt = np.linalg.svd(a, full_matrices=False)
+    # Rank compares directions, not the units used to state each equality.
+    scale = np.max(np.abs(a), axis=1, initial=0.0)
+    scale[scale == 0.0] = 1.0
+    with np.errstate(over='ignore'):
+        scaled_rhs = b / scale
+    if not np.isfinite(scaled_rhs).all():
+        refuse('hard equality right-hand side exceeds the representable row scale')
+    u, s, vt = np.linalg.svd(a / scale[:, None], full_matrices=False)
     rank = int(np.count_nonzero(s > np.finfo(float).eps * max(a.shape) * s.max(initial=0.0)))
     basis = u[:, :rank]
-    coords = basis.T @ b
-    if np.max(np.abs(b - basis @ coords), initial=0.0) > atol:
+    coords = basis.T @ scaled_rhs
+    if np.max(np.abs(b - (basis @ coords) * scale), initial=0.0) > atol:
         msg = 'the hard QP equalities are inconsistent'
         refuse(msg)
     return vt[:rank], coords / s[:rank]
