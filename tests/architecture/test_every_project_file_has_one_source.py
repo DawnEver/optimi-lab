@@ -62,6 +62,12 @@ def test_every_worktree_stays_inside() -> None:
     worktreeplace.assert_every_worktree_stays_inside(root=_ROOT)
 
 
+@pytest.mark.workstation
+def test_no_worktree_nests() -> None:
+    """WORKTREES-DO-NOT-NEST: no linked worktree lives inside another linked worktree."""
+    worktreeplace.assert_no_worktree_nests(root=_ROOT)
+
+
 def test_every_managed_file_is_rendered() -> None:
     """PROJECT-FILES-HAVE-ONE-SOURCE: each managed file is the family base plus this repo's delta."""
     famfiles.assert_every_managed_file_is_rendered(root=_ROOT, deltas=DELTAS, repo=REPO, rerender_hint=_RERENDER)

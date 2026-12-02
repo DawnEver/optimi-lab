@@ -289,6 +289,16 @@ NETWORK-VERB = "<venv python> -m dev_lab.dev.netverb -- <git push|fetch|pull|clo
 deltas = "tests/architecture/_famconfig.py"
 adoption = "scripts/deny_rules.py"
 
+[tool.dev_lab.evidence_refs]
+# Four (file, token) pairs: the retired config is named in both the test and its docstring.
+ceiling = 4
+escapes = [
+    {file = "pyproject.toml", token = "src/optimi_lab/__version__.py", reason = "setuptools_scm build destination, not a recorded result"},
+    {file = "tests/architecture/test_modules_are_split_by_concept.py", token = "src/pkg/rows.py", reason = "synthetic input to the split-module control"},
+    {file = "tests/architecture/test_modules_are_split_by_concept.py", token = "src/pkg/rows_part2.py", reason = "synthetic split module the control must refuse"},
+    {file = "tests/architecture/test_per_machine_config_is_not_in_the_checkout.py", token = "usr/local/config.toml", reason = "retired configuration path whose presence must fail the test"},
+]
+
 # Who reviews this repo's PRs: the family's isolated judge host (user ruling 2026-11-10), gated on GitHub by the
 # family App's review/judge check run. Keys and defaults: dev_lab.dev.forgereview_declared.
 [tool.dev_lab.review]
