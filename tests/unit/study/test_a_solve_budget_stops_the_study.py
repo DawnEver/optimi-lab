@@ -6,17 +6,46 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from lab_commons.outcomes import Record
+from lab_commons.outcomes import Record, Status
 from study_toys import AXES, PROBLEM, READINGS, SPACE, Codec, Publisher, Toy
 
+from optimi_lab.archive import Archive
 from optimi_lab.core.errors import Refusal
 from optimi_lab.operator import Risk
+from optimi_lab.policy import RouteChoice
 from optimi_lab.problem import Problem
 from optimi_lab.problem.declarations import Uncertainty
 from optimi_lab.run import Termination
 from optimi_lab.study import FixedDesign, Request, SearchStrategy, SurrogateStrategy, search, study
 
 START = np.array([[0.1, 2.5], [0.4, 3.0], [0.7, 3.5], [0.9, 2.2]])
+
+
+def test_a_partially_screened_search_files_skips_without_charging_the_solve_budget(tmp_path: Path) -> None:
+    path, toy = tmp_path / 'r.jsonl', Toy()
+    cap = 2 * len(START) + 1
+
+    def partial(points, results):
+        routes = np.zeros(len(points), dtype=int)
+        known = {(result.action.design['a'], result.action.design['b']) for result in results}
+        if not any(result.cell.status == Status.SCREENED for result in results):
+            for index, point in enumerate(points):
+                if tuple(point) not in known:
+                    routes[index] = RouteChoice.SCREENED
+                    break
+        return routes
+
+    searched = search(
+        PROBLEM, toy, Record(path), population=len(START), generations=1, initial=START, router=partial, solves=cap
+    )
+    assert searched.execution is not None
+    assert searched.execution.stop.reason is Termination.EVALUATIONS
+    assert searched.execution.ledger.evaluations == len(toy.published) == cap
+    filed = Archive(PROBLEM, Record(path)).history()
+    assert any(result.cell.status == Status.SCREENED for result in filed)
+    assert [
+        (result.action.design['a'], result.action.design['b']) for result in filed if result.cell.status == Status.OK
+    ] == toy.published
 
 
 def test_a_search_stops_once_it_has_made_its_declared_solves(tmp_path: Path) -> None:
