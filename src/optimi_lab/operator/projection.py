@@ -39,7 +39,17 @@ def bounded_projection(
         return active_set_qp(h, g, a_in=inequalities, b_in=limits, tolerance=atol)
 
     exact = solve(np.zeros_like(widths))
-    return exact if exact.feasible or not np.any(widths) else solve(widths)
+
+    def qualified(solution: QPSolution, width: np.ndarray) -> bool:
+        x = solution.x
+        return bool(np.all(lo - x <= atol) and np.all(x - hi <= atol) and np.all(np.abs(a @ x - b) - width <= atol))
+
+    if exact.feasible and qualified(exact, np.zeros_like(widths)):
+        return exact
+    band = solve(widths) if np.any(widths) else exact
+    if band.feasible and not qualified(band, widths):
+        refuse('no bounded projection witness found within the original residual bands and bounds')
+    return band
 
 
 def projection_equalities(rows: np.ndarray, rhs: np.ndarray, *, atol: float) -> tuple[np.ndarray, np.ndarray]:

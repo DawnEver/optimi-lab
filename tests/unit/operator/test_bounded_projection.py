@@ -33,3 +33,18 @@ def test_a_feasible_exact_target_precedes_a_cheaper_band_edge() -> None:
     )
     assert answer.feasible
     assert answer.x[0] == pytest.approx(0.5)
+
+
+def test_nearby_incompatible_targets_do_not_skip_the_band_objective() -> None:
+    # The phase-one solver may stop inside its own feasibility allowance, not the requested exact tolerance.
+    answer = operator.bounded_projection(
+        np.eye(1),
+        np.array([1.0]),
+        rows=np.ones((2, 1)),
+        rhs=np.array([0.5, 0.500002]),
+        tolerance=np.array([0.1, 0.1]),
+        lower=np.zeros(1),
+        upper=np.ones(1),
+    )
+    assert answer.feasible
+    assert answer.x[0] == pytest.approx(0.400002, abs=1e-10)
