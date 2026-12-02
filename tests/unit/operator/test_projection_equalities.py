@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 
-from optimi_lab.operator.projection import projection_equalities
+from optimi_lab.core.errors import Refusal
+from optimi_lab.operator import projection_equalities
 
 
 def test_redundant_held_rows_preserve_the_affine_solution_set() -> None:
@@ -15,5 +16,5 @@ def test_redundant_held_rows_preserve_the_affine_solution_set() -> None:
 
 
 def test_contradictory_held_rows_are_not_silently_dropped() -> None:
-    with pytest.raises(ValueError, match='hard QP equalities are inconsistent'):
+    with pytest.raises(Refusal, match='hard QP equalities are inconsistent'):
         projection_equalities(np.array([[1.0, 0.0], [1.0, 0.0]]), np.array([1.0, -1.0]), atol=1e-10)
