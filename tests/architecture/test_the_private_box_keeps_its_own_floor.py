@@ -12,7 +12,7 @@ from typing import Final
 
 import pytest
 from lab_commons.box import BOX_ENV, box_path
-from lab_commons.box.disk import verdict
+from lab_commons.box.disk import TREE, verdict
 from lab_commons.compute import floor
 from lab_commons.config import CONFIG_ENV
 from lab_commons.quantity import form
@@ -33,7 +33,7 @@ def _refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: str) -> s
     monkeypatch.setenv(CONFIG_ENV, str(config))
     monkeypatch.setenv(BOX_ENV, str(tmp_path / 'box' / 'box.sqlite'))
     monkeypatch.setattr(floor, 'free_bytes', lambda _volume: _HOSTED_FREE)
-    return verdict((box_path(), Path.cwd()), free_floor())[0]
+    return verdict({TREE: Path.cwd()}, free_floor(), state=box_path())[0]
 
 
 def test_the_private_box_is_not_refused_on_a_host_under_the_machine_default(
