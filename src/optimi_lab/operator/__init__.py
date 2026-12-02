@@ -56,7 +56,7 @@ from optimi_lab.operator.indicator import hypervolume_select, spea2_fitness, spe
 from optimi_lab.operator.kkt import KKTResidual, Linearization, damped_secant, kkt_residual, lagrangian_gradient
 from optimi_lab.operator.merit import augmented_lagrangian_merit, l1_merit, l1_penalty, l1_reduction, l1_slope
 from optimi_lab.operator.multilevel import Multilevel, mlmc
-from optimi_lab.operator.projection import projection_equalities
+from optimi_lab.operator.projection import bounded_projection, projection_equalities
 from optimi_lab.operator.qp import QPSolution, active_set_qp, bound_qp
 from optimi_lab.operator.reference import (
     adapt_directions,
@@ -147,6 +147,7 @@ __all__ = [
     'binomial_crossover',
     'bisect_to_admissible',
     'bound_qp',
+    'bounded_projection',
     'cauchy_point',
     'crowding_distance',
     'crowding_select',

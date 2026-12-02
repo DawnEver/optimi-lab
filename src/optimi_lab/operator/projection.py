@@ -3,8 +3,43 @@
 import numpy as np
 
 from optimi_lab.core.errors import refuse
+from optimi_lab.operator.qp import QPSolution, active_set_qp
 
-__all__ = ['projection_equalities']
+__all__ = ['bounded_projection', 'projection_equalities']
+
+
+def bounded_projection(
+    h: np.ndarray,
+    g: np.ndarray,
+    *,
+    rows: np.ndarray,
+    rhs: np.ndarray,
+    tolerance: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+    atol: float = 1e-10,
+) -> QPSolution:
+    """Minimize one quadratic in a box: prefer exact targets, then their original residual bands.
+
+    Inequality multipliers follow the upper box, lower box, upper target and lower target rows.
+    Solver refusals propagate; a failed numerical iteration does not establish infeasibility.
+    """
+    a, b, widths, lo, hi = (np.asarray(value, dtype=float) for value in (rows, rhs, tolerance, lower, upper))
+    n = np.size(g)
+    if a.ndim != 2 or a.shape[1] != n or b.shape != (len(a),) or widths.shape != b.shape:
+        refuse('each projection target needs one row, right-hand side and residual band')
+    if lo.shape != (n,) or hi.shape != (n,) or np.any(lo > hi):
+        refuse('projection bounds must be ordered and match the decision vector')
+    if not all(np.isfinite(v).all() for v in (a, b, widths, lo, hi, atol)) or np.any(widths < 0) or atol < 0:
+        refuse('projection data must be finite and tolerances nonnegative')
+    inequalities = np.vstack((np.eye(n), -np.eye(n), a, -a))
+
+    def solve(width: np.ndarray) -> QPSolution:
+        limits = np.concatenate((hi, -lo, b + width, -b + width))
+        return active_set_qp(h, g, a_in=inequalities, b_in=limits, tolerance=atol)
+
+    exact = solve(np.zeros_like(widths))
+    return exact if exact.feasible or not np.any(widths) else solve(widths)
 
 
 def projection_equalities(rows: np.ndarray, rhs: np.ndarray, *, atol: float) -> tuple[np.ndarray, np.ndarray]:
