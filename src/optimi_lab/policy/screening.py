@@ -1,6 +1,7 @@
 """Training-calibrated candidate screening: neighbor feasibility, dominance margin and novelty."""
 
 import json
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,7 +17,31 @@ from optimi_lab.policy.routing import RouteChoice, natural
 from optimi_lab.problem import Problem
 from optimi_lab.solver.scoring import score_rows
 
-__all__ = ['FittedScreen', 'ScreeningRule', 'context_features']
+__all__ = ['FittedScreen', 'RandomScreen', 'ScreeningRule', 'context_features']
+
+
+class RandomScreen:
+    """A seeded control: once results exist, keep a random fraction without replacement (at least one)."""
+
+    def __init__(self, *, keep: float, seed: int) -> None:
+        if not 0 <= keep <= 1:
+            refuse('random screening needs a keep fraction in [0, 1]')
+        self._keep = keep
+        self._rng = np.random.default_rng(seed)
+        self.asked = self.forced = self.malformed = 0
+        self.routed: dict[int, int] = {}
+
+    def __call__(self, points: np.ndarray, results: Sequence[Result]) -> np.ndarray:
+        n = len(points)
+        choices = np.zeros(n, dtype=int)
+        if results and n:
+            self.asked += n
+            choices.fill(RouteChoice.SCREENED)
+            selected = self._rng.permutation(n)[: max(1, math.ceil(self._keep * n))]
+            choices[selected] = 0
+        for choice in choices.tolist():
+            self.routed[choice] = self.routed.get(choice, 0) + 1
+        return choices
 
 
 def _columns(indices) -> tuple[int, ...]:
