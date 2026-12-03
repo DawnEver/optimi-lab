@@ -189,6 +189,9 @@ def _history(rows: list[Mapping[str, Any]], betas: list[float]) -> tuple[Iterati
             or not all(map(math.isfinite, (objective, change, grayness, *constraints)))
         ):
             refuse('evaluation history does not match the continuation')
+        # This is a distance between bounded optimizer designs, not between filtered realizations.
+        if not 0.0 <= change <= 1.0:
+            refuse('evaluation history design change must be in [0, 1]')
         history.append(Iteration(stage, beta, objective, constraints, change, grayness))
         previous = stage
     if not history:

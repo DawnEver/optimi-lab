@@ -157,6 +157,18 @@ def test_a_completed_checkpoint_in_the_generic_record_needs_no_new_evaluation(tm
     np.testing.assert_array_equal(actual.physical, expected.physical)
 
 
+@pytest.mark.parametrize('change', [-0.1, 1.1])
+def test_terminal_checkpoint_refuses_impossible_design_change(change: float) -> None:
+    snapshots: list[dict[str, Any]] = []
+    _run(Toy(), 'oc', checkpoint=snapshots.append)
+    saved = snapshots[-1]
+    saved['history'][0]['change'] = change
+    consumer = Toy()
+    with pytest.raises(Refusal, match=r'history.*change.*\[0, 1\]'):
+        _run(consumer, 'oc', resume=saved)
+    assert not consumer.evaluated
+
+
 def test_corrupted_mma_iteration_is_refused_before_any_physics() -> None:
     saved = _interrupted(Toy(), 'mma', boundary=False)
     saved['mma']['iteration'] = 100
