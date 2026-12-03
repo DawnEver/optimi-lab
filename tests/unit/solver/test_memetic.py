@@ -146,7 +146,8 @@ def test_memetic_stage_can_spend_its_cap_on_distinct_proposals(tmp_path, distinc
         assert outcome.ledger.evaluations == 1
 
 
-def test_distinct_exploration_stops_after_a_run_of_only_decided_repeats(tmp_path):
+@pytest.mark.parametrize(('repeat_limit', 'expected_asks'), [(2, 3), (None, 8)])
+def test_distinct_exploration_cuts_off_decided_repeats_only_when_requested(tmp_path, repeat_limit, expected_asks):
     oracle = _oracle()
     action = Action.of(PROBLEM, oracle.capability, {'x': 0.0})
     explore = _Batches([[action]] * 8)
@@ -157,9 +158,10 @@ def test_distinct_exploration_stops_after_a_run_of_only_decided_repeats(tmp_path
         evaluations=2,
         refine=lambda _p, _c, _start: _Batches([]),
         distinct_exploration=True,
+        repeat_limit=repeat_limit,
     )
     outcome = run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=5))
-    assert len(explore.told) == 3
+    assert len(explore.told) == expected_asks
     assert outcome.ledger.evaluations == 1
     assert solver.done
 

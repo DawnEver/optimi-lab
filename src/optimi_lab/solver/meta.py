@@ -24,8 +24,8 @@ import numpy as np
 from lab_commons.outcomes import Status
 
 from optimi_lab.archive import Archive
-from optimi_lab.core import SampleKind, SampleSpec, constrained_non_dominated_sorting, refuse, sample
-from optimi_lab.operator import Scalarisation, crowding_distance, crowding_select, tchebycheff
+from optimi_lab.core import SampleKind, SampleSpec, refuse, sample
+from optimi_lab.operator import Scalarisation, crowding_select, tchebycheff
 from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.problem import Embedding, Problem
 from optimi_lab.solver.cmaes import cmaes
@@ -131,11 +131,12 @@ def ipop_cmaes(
 class _Capped:
     """Cap a stage's asks and keep what was told, without taking over the run's identity cache."""
 
-    def __init__(self, solver: Solver, evaluations: int, *, distinct: bool) -> None:
+    def __init__(self, solver: Solver, evaluations: int, *, distinct: bool, repeat_limit: int | None) -> None:
         if evaluations < 1:
             refuse(f'evaluations must be at least 1, got {evaluations!r}')
         self._solver, self._cap = solver, evaluations
         self._distinct = distinct
+        self._repeat_limit = repeat_limit
         self._asked = 0
         self._pending = 0
         self._seen: set[str] = set()
@@ -165,9 +166,8 @@ class _Capped:
     @property
     def done(self) -> bool:
         if self._distinct:
-            return self._pending == 0 and (
-                self._asked >= self._cap or self._repeats > len(self._decided) or self._solver.done
-            )
+            stalled = self._repeat_limit is not None and self._repeats >= self._repeat_limit
+            return self._pending == 0 and (self._asked >= self._cap or stalled or self._solver.done)
         return len(self.results) >= self._cap or self._solver.done
 
 
@@ -180,18 +180,20 @@ def memetic(
     refine: Callable[[Problem, Capability, Mapping[str, object]], Solver],
     polish: int = 1,
     distinct_exploration: bool = False,
+    repeat_limit: int | None = None,
 ) -> Chain:
     """*explore* for *evaluations* actions, then ``refine(problem, capability, start)`` from its *polish* best designs.
 
     "Best" is the constrained Pareto ranking with crowding broken (as :func:`warm_start`), over the complete
     results the exploration was told; the refinements run one after another, the best design's first.
 
-    With *distinct_exploration*, count action identities rather than asks and refine each canonical design at
-    most once. Rank the complete observations by constrained Pareto front and crowding before taking the
-    first observation per design, so changing *polish* cannot reorder the shared prefix. Replicates remain distinct
-    evaluations but not distinct starts. The run's existing cache still tells repeated results in place.
-    A stage yields to refinement after more consecutive
-    decided repeats than it has decided identities, even before spending its cap.
+    With *distinct_exploration*, count action identities rather than asks and keep the last complete
+    observation of each action. Then rank those observations by constrained front and crowding before
+    taking the first ranked observation per canonical design. Replicates count as distinct evaluations
+    but not distinct starts. The run's existing cache still tells repeated results in place.
+    *repeat_limit* optionally ends distinct exploration after that many asks across consecutive
+    batches containing only already-decided actions, even before spending its cap. By default
+    (``None``) no such cutoff is applied.
 
     Raises:
         Refusal: the exploration told no complete result -- there is no design to refine from.
@@ -199,7 +201,9 @@ def memetic(
     """
     if polish < 1:
         refuse(f'polish must be at least 1, got {polish!r}')
-    head = _Capped(explore, evaluations, distinct=distinct_exploration)
+    if repeat_limit is not None and (not distinct_exploration or repeat_limit < 1):
+        refuse('repeat_limit must be positive and requires distinct_exploration')
+    head = _Capped(explore, evaluations, distinct=distinct_exploration, repeat_limit=repeat_limit)
 
     def stages() -> Iterator[Solver]:
         yield head
@@ -228,11 +232,10 @@ def _distinct_start_rows(
     """Filter the global ranking without re-ranking the surviving representatives."""
     designs = [problem.identify(result.action.design).key for result in complete]
     chosen: dict[str, int] = {}
-    for front in constrained_non_dominated_sorting(values, violation, only_first_front=False):
-        for index in front[np.argsort(-crowding_distance(values[front]), kind='stable')]:
-            chosen.setdefault(designs[index], int(index))
-            if len(chosen) == count:
-                return np.array(list(chosen.values()), dtype=np.intp)
+    for index in crowding_select(values, len(complete), violation=violation, order_full_fronts=True):
+        chosen.setdefault(designs[index], int(index))
+        if len(chosen) == count:
+            break
     return np.array(list(chosen.values()), dtype=np.intp)
 
 
