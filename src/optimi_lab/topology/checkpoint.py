@@ -165,7 +165,9 @@ class CheckpointContext:
             # The provider records the scaled objective multiplied by this same stored scale.
             if float(mma.point.f[0]) * scale != history[-1].objective:
                 refuse('MMA objective does not match the stored evaluation history')
-            if optimizer == 'mma' and mma.iteration + 1 != sum(it.stage == stage for it in history):
+            evaluated = sum(it.stage == stage for it in history)
+            accepted_count = mma.iteration + 1  # iteration counts updates, not the first evaluated point
+            if accepted_count > evaluated or (optimizer == 'mma' and accepted_count != evaluated):
                 refuse('MMA accepted-point count does not match its iteration')
         return ContinuationState(stage, design, accepted, scale, history, mma)
 

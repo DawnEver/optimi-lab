@@ -16,6 +16,7 @@ from optimi_lab.topology import (
     Continuation,
     DensityFilter,
     DesignDomain,
+    HelmholtzFilter,
     ProviderResponse,
     Role,
     TopologyResult,
@@ -67,10 +68,12 @@ def _run(
     move: float = 0.2,
     robust: bool = False,
     max_iter: int | None = None,
+    filter_type: type[DensityFilter | HelmholtzFilter] = DensityFilter,
+    radius: float = 1.4,
 ) -> TopologyResult:
     return topology_optimize(
         toy,
-        DensityFilter(toy.domain, 1.4, unit='mm'),
+        filter_type(toy.domain, radius, unit='mm'),
         optimizer=optimizer,
         continuation=CONTINUATION,
         x0=WARM if resume is None else None,
@@ -83,7 +86,14 @@ def _run(
     )
 
 
-def _interrupted(toy: Toy, optimizer: str, *, boundary: bool, robust: bool = False) -> dict[str, Any]:
+def _interrupted(
+    toy: Toy,
+    optimizer: str,
+    *,
+    boundary: bool,
+    robust: bool = False,
+    filter_type: type[DensityFilter | HelmholtzFilter] = DensityFilter,
+) -> dict[str, Any]:
     saved: list[dict[str, Any]] = []
 
     def save(state: dict[str, Any]) -> None:
@@ -92,7 +102,7 @@ def _interrupted(toy: Toy, optimizer: str, *, boundary: bool, robust: bool = Fal
             raise Interrupted
 
     with pytest.raises(Interrupted):
-        _run(toy, optimizer, checkpoint=save, robust=robust)
+        _run(toy, optimizer, checkpoint=save, robust=robust, filter_type=filter_type)
     return saved[0]
 
 
@@ -198,3 +208,29 @@ def test_a_one_evaluation_budget_checkpoints_without_repeating_physics() -> None
     assert actual.history == expected.history
     np.testing.assert_array_equal(actual.design, expected.design)
     np.testing.assert_array_equal(actual.physical, expected.physical)
+
+
+def test_gcmma_cannot_have_accepted_more_points_than_it_evaluated() -> None:
+    saved = _interrupted(Toy(), 'gcmma', boundary=False, robust=True)
+    assert saved['mma']['iteration'] >= 1
+    saved['history'] = saved['history'][-1:]
+    consumer = Toy()
+    with pytest.raises(Refusal, match='accepted-point count.*iteration'):
+        _run(consumer, 'gcmma', resume=saved, robust=True)
+    assert not consumer.evaluated
+
+
+def test_helmholtz_checkpoint_replays_only_the_same_filter() -> None:
+    straight, partial, resumed = Toy(), Toy(), Toy()
+    expected = _run(straight, 'mma', filter_type=HelmholtzFilter)
+    state = _interrupted(partial, 'mma', boundary=False, filter_type=HelmholtzFilter)
+    actual = _run(resumed, 'mma', resume=state, filter_type=HelmholtzFilter)
+    np.testing.assert_array_equal([*partial.evaluated, *resumed.evaluated], straight.evaluated)
+    np.testing.assert_array_equal(actual.physical, expected.physical)
+    assert actual.history == expected.history
+
+    for filter_type, radius in [(HelmholtzFilter, 2.0), (DensityFilter, 1.4)]:
+        refused = Toy()
+        with pytest.raises(Refusal, match='settings differ: filter'):
+            _run(refused, 'mma', resume=state, filter_type=filter_type, radius=radius)
+        assert not refused.evaluated
