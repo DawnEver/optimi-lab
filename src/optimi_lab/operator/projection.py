@@ -19,12 +19,19 @@ def bounded_projection(
     upper: np.ndarray,
     a_in: np.ndarray | None = None,
     b_in: np.ndarray | None = None,
+    soft_a_in: np.ndarray | None = None,
+    soft_b_in: np.ndarray | None = None,
+    soft_weights: np.ndarray | None = None,
     atol: float = 1e-10,
 ) -> QPSolution:
-    """Minimize one quadratic in a box: prefer exact targets, then their original residual bands.
+    """Minimize a quadratic in a box: prefer exact targets, then their original residual bands.
+
+    Supply all three soft arguments to add ``0.5 * sum(soft_weights * max(soft_a_in @ x - soft_b_in, 0)**2)``.
+    Zero weights remove rows. The lift prices only violations and never relaxes a hard row or bound.
 
     Inequality multipliers follow the upper box, lower box, fixed halfspaces, upper and lower target rows.
-    Solver refusals propagate; a failed numerical iteration does not establish infeasibility.
+    Internal slack variables and their multipliers are not returned. Solver refusals propagate;
+    a failed numerical iteration does not establish infeasibility.
     """
     a, b, widths, lo, hi = (np.asarray(value, dtype=float) for value in (rows, rhs, tolerance, lower, upper))
     n = np.size(g)
@@ -41,10 +48,46 @@ def bounded_projection(
     if not np.isfinite(hard).all() or not np.isfinite(limits_in).all():
         refuse('projection halfspaces and their limits must be finite')
     inequalities = np.vstack((np.eye(n), -np.eye(n), hard, a, -a))
+    original_rows = len(inequalities)
+    soft, soft_limits, prices = _soft_halfspaces(n, soft_a_in, soft_b_in, soft_weights)
+    lifted = None
+    m = len(soft)
+    if m:
+        h, g = np.asarray(h, dtype=float), np.asarray(g, dtype=float)
+        if h.shape != (n, n) or g.shape != (n,) or not np.isfinite(h).all() or not np.isfinite(g).all():
+            refuse('soft projection needs a finite quadratic matrix and linear vector matching the decision variables')
+        # s >= A*x - b; the strictly positive slack curvature selects s = max(A*x - b, 0).
+        h = np.pad(h, ((0, m), (0, m)))
+        h[n:, n:] = np.diag(prices)
+        g = np.pad(g, (0, m))
+        lifted = np.vstack((np.pad(inequalities, ((0, 0), (0, m))), np.column_stack((soft, -np.eye(m)))))
 
     def solve(width: np.ndarray) -> QPSolution:
         limits = np.concatenate((hi, -lo, limits_in, b + width, -b + width))
-        return active_set_qp(h, g, a_in=inequalities, b_in=limits, tolerance=atol)
+        if lifted is None:
+            return active_set_qp(h, g, a_in=inequalities, b_in=limits, tolerance=atol)
+        start, spent = np.zeros(n), 0
+        if np.any(-limits > atol):
+            # Phase I must see only the original rows: even large, legal soft slacks must not affect feasibility.
+            witness = active_set_qp(np.eye(n), start, a_in=inequalities, b_in=limits, tolerance=atol)
+            if not witness.feasible or np.any(inequalities @ witness.x - limits > atol):
+                return witness
+            start, spent = witness.x, witness.iterations
+        slack = np.maximum(soft @ start - soft_limits, 0.0)
+        found = active_set_qp(
+            h,
+            g,
+            a_in=lifted,
+            b_in=np.concatenate((limits, soft_limits)),
+            x0=np.concatenate((start, slack)),
+            tolerance=atol,
+        )
+        x = found.x[:n]
+        if found.feasible and np.any(soft @ x - found.x[n:] - soft_limits > atol):
+            refuse('no soft hinge slack witness at this precision; rescale the soft rows and their weights together')
+        return QPSolution(
+            x, found.multipliers_eq, found.multipliers_in[:original_rows], found.feasible, spent + found.iterations
+        )
 
     exact = solve(np.zeros_like(widths))
 
@@ -63,6 +106,24 @@ def bounded_projection(
     if band.feasible and not qualified(band, widths):
         refuse('no bounded projection witness found within the original residual bands and bounds')
     return band
+
+
+def _soft_halfspaces(
+    n: int, rows: np.ndarray | None, limits: np.ndarray | None, weights: np.ndarray | None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    if rows is None and limits is None and weights is None:
+        return np.empty((0, n)), np.empty(0), np.empty(0)
+    if rows is None or limits is None or weights is None:
+        refuse('soft projection halfspaces require rows, upper limits and weights together')
+    a, b, prices = (np.asarray(value, dtype=float) for value in (rows, limits, weights))
+    if a.ndim != 2 or a.shape[1] != n or b.shape != (len(a),) or prices.shape != b.shape:
+        refuse('soft projection halfspaces need one upper limit and weight per row')
+    if not np.isfinite(a).all() or not np.isfinite(b).all():
+        refuse('soft projection halfspaces and their limits must be finite')
+    if not np.isfinite(prices).all() or np.any(prices < 0):
+        refuse('soft weights must be finite and nonnegative')
+    on = prices > 0
+    return a[on], b[on], prices[on]
 
 
 def projection_equalities(rows: np.ndarray, rhs: np.ndarray, *, atol: float) -> tuple[np.ndarray, np.ndarray]:

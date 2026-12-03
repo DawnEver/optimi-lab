@@ -139,6 +139,24 @@ def test_satisfied_and_zero_weight_soft_rows_do_not_price_the_step() -> None:
     assert answer.x[0] == pytest.approx(-0.75, abs=1e-10)
 
 
+def test_a_large_soft_slack_cannot_make_a_feasible_hard_target_infeasible() -> None:
+    # Feasibility requires x = 0.75 and slack = 7500. The slack size is not a physical violation.
+    answer = operator.bounded_projection(
+        np.eye(1),
+        np.zeros(1),
+        rows=np.ones((1, 1)),
+        rhs=np.array([0.75]),
+        tolerance=np.zeros(1),
+        lower=np.zeros(1),
+        upper=np.ones(1),
+        soft_a_in=np.array([[1e4]]),
+        soft_b_in=np.zeros(1),
+        soft_weights=np.ones(1),
+    )
+    assert answer.feasible
+    assert answer.x[0] == pytest.approx(0.75, abs=1e-10)
+
+
 def test_a_negative_soft_weight_is_refused_by_name() -> None:
     with pytest.raises(Refusal, match='soft weights must be finite and nonnegative'):
         operator.bounded_projection(
