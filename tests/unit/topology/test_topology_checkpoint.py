@@ -151,3 +151,24 @@ def test_corrupted_mma_iteration_is_refused_before_any_physics() -> None:
     with pytest.raises(Refusal, match='MMA iteration'):
         _run(consumer, 'mma', resume=saved)
     assert not consumer.evaluated
+
+
+def test_completed_checkpoint_cannot_claim_more_evaluations_than_its_budget() -> None:
+    snapshots: list[dict[str, Any]] = []
+    _run(Toy(), 'mma', checkpoint=snapshots.append)
+    saved = snapshots[-1]
+    extra = saved['settings']['budget'] + 1 - len(saved['history'])
+    saved['history'].extend([saved['history'][-1]] * extra)
+    consumer = Toy()
+    with pytest.raises(Refusal, match='history.*exceeds.*evaluation budget'):
+        _run(consumer, 'mma', resume=saved)
+    assert not consumer.evaluated
+
+
+def test_resumed_mma_objective_must_match_the_last_evaluation_before_any_physics() -> None:
+    saved = _interrupted(Toy(), 'mma', boundary=False)
+    saved['mma']['f'][0] += 1.0
+    consumer = Toy()
+    with pytest.raises(Refusal, match='MMA objective.*evaluation history'):
+        _run(consumer, 'mma', resume=saved)
+    assert not consumer.evaluated

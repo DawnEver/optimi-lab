@@ -143,9 +143,11 @@ class CheckpointContext:
         design = _design(data['design'], self.n_design)
         accepted = _design(data['accepted'], self.n_design)
         history = _history(data['history'], betas)
+        if len(history) > budget:
+            refuse('evaluation history exceeds the declared evaluation budget')
         last = history[-1].stage
         done = stage == len(betas)
-        exhausted = len(history) >= budget
+        exhausted = len(history) == budget
         if (not done and (stage not in (last, last + 1) or exhausted)) or (
             done and last + 1 != stage and not exhausted
         ):
@@ -160,6 +162,9 @@ class CheckpointContext:
                 refuse('MMA must resume from its accepted design')
             if mma.iteration > self.settings['iterations'] or not np.array_equal(mma.point.c, history[-1].constraints):
                 refuse('MMA iteration or constraints do not match the stored evaluation history')
+            # The provider records the scaled objective multiplied by this same stored scale.
+            if float(mma.point.f[0]) * scale != history[-1].objective:
+                refuse('MMA objective does not match the stored evaluation history')
             if optimizer == 'mma' and mma.iteration + 1 != sum(it.stage == stage for it in history):
                 refuse('MMA accepted-point count does not match its iteration')
         return ContinuationState(stage, design, accepted, scale, history, mma)
