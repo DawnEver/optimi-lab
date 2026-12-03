@@ -18,9 +18,14 @@ from optimi_lab.solver.moving_asymptotes import MMAState
 from optimi_lab.topology.density import DensityFilter, HelmholtzFilter
 from optimi_lab.topology.domain import DesignDomain
 
-__all__ = ['CheckpointContext', 'ContinuationState', 'Iteration']
+__all__ = ['CheckpointContext', 'ContinuationState', 'Iteration', 'stage_converged']
 
 _FORMAT = 'optimi-lab.topology-checkpoint.v1'
+
+
+def stage_converged(evaluations: int, change: float, tolerance: float) -> bool:
+    """The first evaluation has no within-stage predecessor, so it cannot demonstrate convergence."""
+    return evaluations > 1 and change < tolerance
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,10 +163,18 @@ class CheckpointContext:
         optimizer = self.settings['optimizer']
         if optimizer == 'oc':
             counts = Counter(point.stage for point in history)
+            changes = {point.stage: point.change for point in history}
             limit = self.settings['iterations']
             for evaluated_stage, count in counts.items():
                 if count > limit:
                     refuse(f'OC stage {evaluated_stage} has {count} evaluations; limit is {limit}')
+                converged = stage_converged(count, changes[evaluated_stage], self.settings['tol'])
+                if evaluated_stage < stage and not (
+                    count == limit or converged or (exhausted and evaluated_stage == last)
+                ):
+                    refuse(f'OC stage {evaluated_stage} was closed before its stop condition')
+                if evaluated_stage == stage and converged:
+                    refuse(f'OC active stage {stage} already converged; resume at a published boundary')
             if not done and counts[stage] == limit:
                 refuse(f'OC active stage {stage} has no remaining evaluations; resume at a published boundary')
         raw_mma = data['mma']

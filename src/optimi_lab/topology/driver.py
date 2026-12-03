@@ -33,7 +33,7 @@ from numerics_lab.linear import LinearSolveError
 
 from optimi_lab.core.errors import coerce_enum, refuse
 from optimi_lab.solver.moving_asymptotes import MMAState, mma
-from optimi_lab.topology.checkpoint import CheckpointContext, ContinuationState, Iteration
+from optimi_lab.topology.checkpoint import CheckpointContext, ContinuationState, Iteration, stage_converged
 from optimi_lab.topology.density import ROBUST_ETAS, DensityFilter, DesignChain, HelmholtzFilter
 from optimi_lab.topology.provider import PhysicsProvider, TopologyPoint, TopologyProblem, constraint_rows
 
@@ -227,7 +227,7 @@ def topology_optimize(
             previous[0] = z.copy()
             last[:] = [evaluation]
             in_stage = sum(it.stage == stage for it in history)
-            if len(history) >= budget or (in_stage > 1 and change < continuation.tol):
+            if len(history) >= budget or stage_converged(in_stage, change, continuation.tol):
                 raise _Settled(z.copy(), finished=len(history) >= budget)
             return evaluation.linearization
 

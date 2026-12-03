@@ -288,6 +288,21 @@ def test_oc_cannot_resume_inside_a_stage_already_at_its_evaluation_limit() -> No
     assert not consumer.evaluated
 
 
+@pytest.mark.parametrize('betas', [(0.8,), (0.8, 3.0)])
+def test_oc_cannot_close_an_unfinished_stage_without_a_stop_reason(betas: tuple[float, ...]) -> None:
+    continuation = Continuation(betas=betas, iterations=6, tol=1e-12)
+    snapshots: list[dict[str, Any]] = []
+    _run(Toy(), 'oc', continuation=continuation, checkpoint=snapshots.append)
+    state = snapshots[0]
+    assert state['stage'] == 0 and len(state['history']) == 1
+    state['stage'] = 1
+    state['design'] = state['accepted']
+    consumer = Toy()
+    with pytest.raises(Refusal, match='OC stage 0 was closed before its stop condition'):
+        _run(consumer, 'oc', continuation=continuation, resume=state)
+    assert not consumer.evaluated
+
+
 def test_oc_terminal_history_cannot_claim_more_than_the_stage_limit() -> None:
     continuation = Continuation(betas=(0.8,), iterations=1)
     snapshots: list[dict[str, Any]] = []
