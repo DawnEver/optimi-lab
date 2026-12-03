@@ -27,7 +27,8 @@ def bounded_projection(
     """Minimize a quadratic in a box: prefer exact targets, then their original residual bands.
 
     Supply all three soft arguments to add ``0.5 * sum(soft_weights * max(soft_a_in @ x - soft_b_in, 0)**2)``.
-    Zero weights remove rows. The lift prices only violations and never relaxes a hard row or bound.
+    Zero weights and constant penalties do not affect the minimizer.
+    The lift prices only violations and never relaxes a hard row or bound.
     A soft equality ``a @ x = b`` is the pair ``(a, b)``, ``(-a, -b)`` with the same weight on both rows:
     exactly one hinge contributes away from the target. Rescaling a row and its limit by a positive factor
     preserves the penalty if its weight is divided by the square of that factor.
@@ -154,7 +155,9 @@ def _soft_halfspaces(
         refuse('soft projection halfspaces and their limits must be finite')
     if not np.isfinite(prices).all() or np.any(prices < 0):
         refuse('soft weights must be finite and nonnegative')
-    on = prices > 0
+    # A zero direction contributes only an additive constant, which the
+    # minimizer and returned hard-row multipliers do not depend on.
+    on = (prices > 0) & np.any(a != 0.0, axis=1)
     return a[on], b[on], prices[on]
 
 

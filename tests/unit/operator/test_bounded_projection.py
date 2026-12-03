@@ -243,6 +243,23 @@ def test_satisfied_and_zero_weight_soft_rows_do_not_price_the_step() -> None:
     assert answer.x[0] == pytest.approx(-0.75, abs=1e-10)
 
 
+def test_a_constant_soft_penalty_cannot_change_or_refuse_the_minimizer() -> None:
+    answer = operator.bounded_projection(
+        np.eye(1),
+        np.array([-0.25]),
+        rows=np.empty((0, 1)),
+        rhs=np.empty(0),
+        tolerance=np.empty(0),
+        lower=np.array([-1.0]),
+        upper=np.array([1.0]),
+        soft_a_in=np.zeros((1, 1)),
+        soft_b_in=np.array([-1e200]),
+        soft_weights=np.array([1.0]),
+    )
+    assert answer.feasible
+    assert answer.x[0] == pytest.approx(0.25)
+
+
 @pytest.mark.parametrize(('pull', 'expected'), [(0.0, 0.36), (-4.0, 0.46)])
 @pytest.mark.parametrize('row_scale', [1.0, 8.0])
 def test_a_soft_equality_prices_either_sign_without_moving_a_held_row(
