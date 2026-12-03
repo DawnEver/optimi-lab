@@ -35,6 +35,8 @@ FAN_CELLS = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
         ('boundary_cells', [-0.75], 'boundary must contain integer cell indices'),
         ('boundary_faces', [np.inf], 'boundary face measures must be finite and positive'),
         ('boundary_distances', [-0.5], 'boundary distances must be finite and positive'),
+        ('solid', [[True], [False]], 'solid mask must have one entry per cell'),
+        ('void', [[False], [False]], 'void mask must have one entry per cell'),
     ],
 )
 def test_a_direct_mesh_domain_refuses_invalid_provider_geometry(field: str, broken: list, message: str) -> None:

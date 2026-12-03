@@ -69,6 +69,13 @@ def _positive_vector(value: np.ndarray, count: int, what: str) -> np.ndarray:
     return array
 
 
+def _passive_mask(value: np.ndarray | None, count: int, what: str) -> np.ndarray:
+    mask = _frozen(np.zeros(count, bool) if value is None else value, bool)
+    if mask.shape != (count,):
+        refuse(f'{what} mask must have one entry per cell; expected ({count},), got {mask.shape}')
+    return mask
+
+
 def _indices(value: np.ndarray, count: int, what: str, *, entity: str = 'cell', pairs: bool = False) -> np.ndarray:
     indices = np.asarray(value)
     if pairs and indices.shape == (0,):
@@ -133,8 +140,8 @@ class DesignDomain:
         b = len(self.boundary_cells)
         self.boundary_faces = _positive_vector(boundary_faces, b, 'boundary face measures')
         self.boundary_distances = _positive_vector(boundary_distances, b, 'boundary distances')
-        self.solid = _frozen(np.zeros(n, bool) if solid is None else solid, bool, (n,))
-        self.void = _frozen(np.zeros(n, bool) if void is None else void, bool, (n,))
+        self.solid = _passive_mask(solid, n, 'solid')
+        self.void = _passive_mask(void, n, 'void')
         self.design_index = _indices(
             np.arange(n) if design_index is None else design_index, n, 'design_index', entity='design variable'
         )
