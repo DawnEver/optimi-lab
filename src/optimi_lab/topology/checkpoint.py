@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import asdict, dataclass
@@ -155,6 +156,14 @@ class CheckpointContext:
         if done and not np.array_equal(design, accepted):
             refuse('a completed checkpoint must return its evaluated design')
         optimizer = self.settings['optimizer']
+        if optimizer == 'oc':
+            counts = Counter(point.stage for point in history)
+            limit = self.settings['iterations']
+            for evaluated_stage, count in counts.items():
+                if count > limit:
+                    refuse(f'OC stage {evaluated_stage} has {count} evaluations; limit is {limit}')
+            if not done and counts[stage] == limit:
+                refuse(f'OC active stage {stage} has no remaining evaluations; resume at a published boundary')
         raw_mma = data['mma']
         if (raw_mma is not None) != (stage == last and optimizer != 'oc'):
             refuse('MMA state must belong to a stage resumed between accepted points')

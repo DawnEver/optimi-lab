@@ -278,6 +278,28 @@ def test_a_terminal_checkpoint_cannot_return_an_unevaluated_design() -> None:
     assert not consumer.evaluated
 
 
+def test_oc_cannot_resume_inside_a_stage_already_at_its_evaluation_limit() -> None:
+    state = _interrupted(Toy(), 'oc', boundary=False)
+    rows = state['history']
+    rows.extend(dict(rows[-1]) for _ in range(CONTINUATION.iterations - len(rows)))
+    consumer = Toy()
+    with pytest.raises(Refusal, match='OC active stage 0 has no remaining evaluations'):
+        _run(consumer, 'oc', resume=state)
+    assert not consumer.evaluated
+
+
+def test_oc_terminal_history_cannot_claim_more_than_the_stage_limit() -> None:
+    continuation = Continuation(betas=(0.8,), iterations=1)
+    snapshots: list[dict[str, Any]] = []
+    _run(Toy(), 'oc', max_iter=3, continuation=continuation, checkpoint=snapshots.append)
+    state = snapshots[-1]
+    state['history'].append(dict(state['history'][-1]))
+    consumer = Toy()
+    with pytest.raises(Refusal, match='OC stage 0 has 2 evaluations; limit is 1'):
+        _run(consumer, 'oc', max_iter=3, continuation=continuation, resume=state)
+    assert not consumer.evaluated
+
+
 def test_helmholtz_checkpoint_replays_only_the_same_filter() -> None:
     straight, partial, resumed = Toy(), Toy(), Toy()
     expected = _run(straight, 'mma', filter_type=HelmholtzFilter)
