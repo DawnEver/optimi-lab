@@ -164,6 +164,40 @@ def test_distinct_exploration_stops_after_a_run_of_only_decided_repeats(tmp_path
     assert solver.done
 
 
+@pytest.mark.parametrize(
+    ('distinct', 'other_score', 'expected_starts'),
+    [(False, -3.0, [DEEP, DEEP]), (True, -3.0, [DEEP, 0.0]), (True, -4.5, [DEEP, 0.0])],
+)
+def test_refinement_distinguishes_design_seeds_from_evaluated_replicates(
+    tmp_path, distinct, other_score, expected_starts
+):
+    capability = Capability(outputs=('f',))
+    first = Action.of(PROBLEM, capability, {'x': DEEP}, replicate=1)
+    second = Action.of(PROBLEM, capability, {'x': DEEP}, replicate=2)
+    other = Action.of(PROBLEM, capability, {'x': 0.0})
+    explore = _Batches([[first, second, other]])
+    values = {first.identity.key: -5.0, second.identity.key: -4.0, other.identity.key: other_score}
+    starts = []
+
+    def refine(_problem, _capability, start):
+        starts.append(start['x'])
+        return _Batches([])
+
+    solver = memetic(
+        PROBLEM,
+        capability,
+        explore=explore,
+        evaluations=3,
+        refine=refine,
+        polish=2,
+        distinct_exploration=distinct,
+    )
+    oracle = from_function(lambda action: {'f': values[action.identity.key]}, capability)
+    result = run(PROBLEM, oracle, solver, Record(tmp_path / 'replicates.jsonl'), Budget(evaluations=5))
+    assert result.ledger.evaluations == 3
+    assert starts == expected_starts
+
+
 def test_a_retryable_result_is_not_a_decided_repeat(tmp_path):
     capability = Capability(outputs=('f',))
     first = Action.of(PROBLEM, capability, {'x': 0.0})

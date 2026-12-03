@@ -186,8 +186,9 @@ def memetic(
     "Best" is the constrained Pareto ranking with crowding broken (as :func:`warm_start`), over the complete
     results the exploration was told; the refinements run one after another, the best design's first.
 
-    With *distinct_exploration*, count action identities rather than asks and refine each identity at most
-    once. Repeated results are still told in place by the run's existing cache. A stage yields to refinement
+    With *distinct_exploration*, count action identities rather than asks and refine each canonical design at
+    most once, using its best ranked observation. Replicates remain distinct evaluations but not distinct
+    starts. Repeated results are still told in place by the run's existing cache. A stage yields to refinement
     after more consecutive decided repeats than it has decided identities, even before spending its cap.
 
     Raises:
@@ -208,10 +209,31 @@ def memetic(
                 f'the exploration told no complete design in its {len(head.results)} evaluation(s); nothing to refine'
             )
         values, violation = score_rows(problem, None, complete)
-        for index in crowding_select(values, min(polish, len(complete)), violation=violation):
-            yield refine(problem, capability, complete[index].action.design)
+        rows = (
+            _distinct_start_rows(problem, complete, values, violation)
+            if distinct_exploration
+            else np.arange(len(complete))
+        )
+        for index in crowding_select(values[rows], min(polish, len(rows)), violation=violation[rows]):
+            yield refine(problem, capability, complete[rows[index]].action.design)
 
     return Chain(stages())
+
+
+def _distinct_start_rows(
+    problem: Problem, complete: Sequence[Result], values: np.ndarray, violation: np.ndarray
+) -> np.ndarray:
+    """Choose one ranked observation per canonical design, independent of the action's extra context."""
+    by_design: dict[str, list[int]] = {}
+    for index, result in enumerate(complete):
+        design = problem.identify(result.action.design).key
+        by_design.setdefault(design, []).append(index)
+    return np.array([
+        indices[0]
+        if len(indices) == 1
+        else indices[crowding_select(values[indices], 1, violation=violation[indices])[0]]
+        for indices in by_design.values()
+    ])
 
 
 def warm_start(archive: Archive, n: int, embedding: Embedding | None = None) -> np.ndarray:
