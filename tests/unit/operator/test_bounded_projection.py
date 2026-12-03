@@ -67,6 +67,35 @@ def test_failed_soft_lift_does_not_make_a_witnessed_exact_target_infeasible(
     assert len(calls) == 1
 
 
+def test_soft_lift_cannot_relax_an_exact_target_after_losing_its_witness(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+
+    def inaccurate_lift(h, _g, *, a_in, b_in, x0, tolerance):
+        assert h.shape == (2, 2)
+        assert np.all(a_in @ x0 - b_in <= tolerance)
+        calls.append(x0.copy())
+        # The slack is valid, but the alleged solution lost the exact x = 0 row.
+        return QPSolution(np.array([0.5, 1.5]), np.empty(0), np.zeros(len(b_in)), True, 0)
+
+    monkeypatch.setattr(projection, 'active_set_qp', inaccurate_lift)
+    with pytest.raises(Refusal, match='soft.*original.*witness'):
+        operator.bounded_projection(
+            np.eye(1),
+            np.ones(1),
+            rows=np.ones((1, 1)),
+            rhs=np.zeros(1),
+            tolerance=np.ones(1),
+            lower=-np.ones(1),
+            upper=np.ones(1),
+            soft_a_in=np.ones((1, 1)),
+            soft_b_in=-np.ones(1),
+            soft_weights=np.ones(1),
+        )
+    assert len(calls) == 1
+
+
 def test_nearby_incompatible_targets_do_not_skip_the_band_objective() -> None:
     # The phase-one solver may stop inside its own feasibility allowance, not the requested exact tolerance.
     answer = operator.bounded_projection(

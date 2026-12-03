@@ -65,6 +65,14 @@ def bounded_projection(
         g = np.pad(g, (0, m))
         lifted = np.vstack((np.pad(inequalities, ((0, 0), (0, m))), np.column_stack((soft, -np.eye(m)))))
 
+    def qualified(x: np.ndarray, width: np.ndarray) -> bool:
+        return bool(
+            np.all(lo - x <= atol)
+            and np.all(x - hi <= atol)
+            and np.all(hard @ x - limits_in <= atol)
+            and np.all(np.abs(a @ x - b) - width <= atol)
+        )
+
     def solve(width: np.ndarray) -> QPSolution:
         limits = np.concatenate((hi, -lo, limits_in, b + width, -b + width))
         if lifted is None:
@@ -89,6 +97,8 @@ def bounded_projection(
             # A witnessed original system always admits the lift: s = max(A*x - b, 0).
             refuse('the soft projection could not retain its feasible start; rescale the soft rows and weights')
         x = found.x[:n]
+        if not qualified(x, width):
+            refuse('soft projection lost its original target or bound witness; rescale rows and weights')
         if np.any(soft @ x - found.x[n:] - soft_limits > atol):
             refuse('no soft hinge slack witness at this precision; rescale the soft rows and their weights together')
         return QPSolution(
@@ -97,19 +107,10 @@ def bounded_projection(
 
     exact = solve(np.zeros_like(widths))
 
-    def qualified(solution: QPSolution, width: np.ndarray) -> bool:
-        x = solution.x
-        return bool(
-            np.all(lo - x <= atol)
-            and np.all(x - hi <= atol)
-            and np.all(hard @ x - limits_in <= atol)
-            and np.all(np.abs(a @ x - b) - width <= atol)
-        )
-
-    if exact.feasible and qualified(exact, np.zeros_like(widths)):
+    if exact.feasible and qualified(exact.x, np.zeros_like(widths)):
         return exact
     band = solve(widths) if np.any(widths) else exact
-    if band.feasible and not qualified(band, widths):
+    if band.feasible and not qualified(band.x, widths):
         refuse('no bounded projection witness found within the original residual bands and bounds')
     return band
 
