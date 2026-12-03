@@ -85,8 +85,11 @@ def bounded_projection(
             x0=np.concatenate((start, slack)),
             tolerance=atol,
         )
+        if not found.feasible:
+            # A witnessed original system always admits the lift: s = max(A*x - b, 0).
+            refuse('the soft projection could not retain its feasible start; rescale the soft rows and weights')
         x = found.x[:n]
-        if found.feasible and np.any(soft @ x - found.x[n:] - soft_limits > atol):
+        if np.any(soft @ x - found.x[n:] - soft_limits > atol):
             refuse('no soft hinge slack witness at this precision; rescale the soft rows and their weights together')
         return QPSolution(
             x, found.multipliers_eq, found.multipliers_in[:original_rows], found.feasible, spent + found.iterations

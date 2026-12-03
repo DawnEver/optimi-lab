@@ -5,6 +5,8 @@ import pytest
 
 from optimi_lab import operator
 from optimi_lab.core import Refusal
+from optimi_lab.operator import projection
+from optimi_lab.operator.qp import QPSolution
 
 
 def test_a_bound_forces_original_bands_without_changing_the_objective() -> None:
@@ -34,6 +36,35 @@ def test_a_feasible_exact_target_precedes_a_cheaper_band_edge() -> None:
     )
     assert answer.feasible
     assert answer.x[0] == pytest.approx(0.5)
+
+
+def test_failed_soft_lift_does_not_make_a_witnessed_exact_target_infeasible(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+
+    def failed_lift(h, _g, *, a_in, b_in, x0, tolerance):
+        # The exact rows are met and the slack is nonnegative and sufficient.
+        assert h.shape == (2, 2)
+        assert np.all(a_in @ x0 - b_in <= tolerance)
+        calls.append(x0.copy())
+        return QPSolution(x0, np.empty(0), np.zeros(len(b_in)), False, 0)
+
+    monkeypatch.setattr(projection, 'active_set_qp', failed_lift)
+    with pytest.raises(Refusal, match='soft.*feasible start.*rescale'):
+        operator.bounded_projection(
+            np.eye(1),
+            np.ones(1),
+            rows=np.ones((1, 1)),
+            rhs=np.zeros(1),
+            tolerance=np.ones(1),
+            lower=-np.ones(1),
+            upper=np.ones(1),
+            soft_a_in=np.ones((1, 1)),
+            soft_b_in=-np.ones(1),
+            soft_weights=np.ones(1),
+        )
+    assert len(calls) == 1
 
 
 def test_nearby_incompatible_targets_do_not_skip_the_band_objective() -> None:
