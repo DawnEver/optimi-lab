@@ -1,0 +1,121 @@
+"""Topology checkpoints continue the accepted optimizer trajectory, not a warm start."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping
+from typing import Any
+
+import numpy as np
+import pytest
+
+from optimi_lab.core import Refusal
+from optimi_lab.topology import (
+    Continuation,
+    DensityFilter,
+    DesignDomain,
+    ProviderResponse,
+    Role,
+    TopologyResult,
+    topology_optimize,
+)
+
+CASE = 'topology-checkpoint-test:case/result-key'
+CONTINUATION = Continuation(betas=(0.8, 3.0), iterations=6, tol=1e-12)
+WARM = np.array([0.31, 0.58, 0.42, 0.69])
+
+
+class Interrupted(RuntimeError):
+    """The caller stopped after it saved a checkpoint."""
+
+
+class Toy:
+    """A deterministic smooth compliance-like objective and positive volume sensitivity."""
+
+    def __init__(self, *, reverse: bool = False) -> None:
+        grid = DesignDomain.grid((4,), spacing=1.0, length_unit='mm')
+        self.domain = (
+            DesignDomain(grid.centroids[::-1], grid.measures, grid.adjacency, grid.faces, grid.length_unit)
+            if reverse
+            else grid
+        )
+        self.responses = (
+            ProviderResponse('cost', Role.OBJECTIVE),
+            ProviderResponse('volume', Role.CONSTRAINT, bound=0.5),
+        )
+        self.evaluated: list[np.ndarray] = []
+
+    def evaluate(self, physical: np.ndarray) -> dict[str, tuple[float, np.ndarray]]:
+        self.evaluated.append(physical.copy())
+        weights = np.array([0.72, 0.9, 1.13, 1.68])
+        medium = 0.2 + physical
+        return {
+            'cost': (float(np.sum(weights / medium)), -weights / medium**2),
+            'volume': (float(physical.mean()), np.full(4, 0.25)),
+        }
+
+
+def _run(
+    toy: Toy,
+    optimizer: str,
+    *,
+    resume: Mapping[str, Any] | None = None,
+    checkpoint: Callable[[dict[str, Any]], None] | None = None,
+    case: str = CASE,
+    move: float = 0.2,
+) -> TopologyResult:
+    return topology_optimize(
+        toy,
+        DensityFilter(toy.domain, 1.4, unit='mm'),
+        optimizer=optimizer,
+        continuation=CONTINUATION,
+        x0=WARM if resume is None else None,
+        move=move,
+        case_identity=case,
+        checkpoint=checkpoint,
+        resume=resume,
+    )
+
+
+def _interrupted(toy: Toy, optimizer: str, *, boundary: bool) -> dict[str, Any]:
+    saved: list[dict[str, Any]] = []
+
+    def save(state: dict[str, Any]) -> None:
+        if (boundary and state['stage'] == 1) or (not boundary and state['stage'] == 0 and len(state['history']) == 4):
+            saved.append(json.loads(json.dumps(state, allow_nan=False)))
+            raise Interrupted
+
+    with pytest.raises(Interrupted):
+        _run(toy, optimizer, checkpoint=save)
+    return saved[0]
+
+
+@pytest.mark.parametrize('optimizer', ['oc', 'mma'])
+@pytest.mark.parametrize('boundary', [False, True], ids=['mid-stage', 'beta-boundary'])
+def test_checkpoint_restores_the_same_accepted_trajectory_and_result(optimizer: str, boundary: bool) -> None:
+    straight, partial, resumed = Toy(), Toy(), Toy()
+    expected = _run(straight, optimizer)
+    state = _interrupted(partial, optimizer, boundary=boundary)
+    actual = _run(resumed, optimizer, resume=state)
+
+    assert partial.evaluated and resumed.evaluated
+    assert len(partial.evaluated) == len(state['history'])
+    assert actual.history == expected.history
+    np.testing.assert_array_equal([*partial.evaluated, *resumed.evaluated], straight.evaluated)
+    np.testing.assert_array_equal(actual.design, expected.design)
+    np.testing.assert_array_equal(actual.physical, expected.physical)
+
+
+@pytest.mark.parametrize('change', ['cells', 'move', 'case', 'optimizer'])
+def test_checkpoint_refuses_a_different_problem_before_any_physics(change: str) -> None:
+    state = _interrupted(Toy(), 'mma', boundary=False)
+    consumer = Toy(reverse=change == 'cells')
+    with pytest.raises(Refusal, match=change):
+        _run(
+            consumer,
+            'oc' if change == 'optimizer' else 'mma',
+            resume=state,
+            case='other-case' if change == 'case' else CASE,
+            move=0.1 if change == 'move' else 0.2,
+        )
+    assert not consumer.evaluated
