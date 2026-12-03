@@ -126,29 +126,37 @@ class RoutingPolicy:
         ):
             refuse('router must return one declared evaluator index or -1 (screened) per unique action')
         selected = []
+        screened = []
         for action, choice in zip(proposed, choices, strict=True):
             index = int(choice)
             if index == RouteChoice.SCREENED:
-                known = self.observed.get(action.identity.key)
-                if known is not None and known.cell.status.decided:
-                    self.ready[action.identity.key] = known
-                    continue
-                persisted = self._decided_result(archive, action)
-                if persisted is not None:
-                    self.ready[action.identity.key] = persisted
-                    continue
-                result = self.oracle.screened(action)
-                archive.tell(result)
-                self.ready[action.identity.key] = result
-            else:
-                # No router: the solver chose the leg (its action's fidelity), or there is one leg.
-                routed_action = action if self.router is None else self.oracle.routed(action, index)
-                routed_key = routed_action.identity.key
-                if routed_key not in self.originals:
-                    selected.append(routed_action)
-                    archive.submit(routed_action)
-                    self.originals[routed_key] = set()
-                self.originals[routed_key].add(action.identity.key)
+                screened.append(action)
+                continue
+            # No router: the solver chose the leg (its action's fidelity), or there is one leg.
+            routed_action = action if self.router is None else self.oracle.routed(action, index)
+            routed_key = routed_action.identity.key
+            if routed_key not in self.originals:
+                selected.append(routed_action)
+                archive.submit(routed_action)
+                self.originals[routed_key] = set()
+            self.originals[routed_key].add(action.identity.key)
+        for action in screened:
+            key = action.identity.key
+            if key in self.originals:
+                # Another proposal already pays for this exact action in this batch.
+                self.originals[key].add(key)
+                continue
+            known = self.observed.get(key)
+            if known is not None and known.cell.status.decided:
+                self.ready[key] = known
+                continue
+            persisted = self._decided_result(archive, action)
+            if persisted is not None:
+                self.ready[key] = persisted
+                continue
+            result = self.oracle.screened(action)
+            archive.tell(result)
+            self.ready[key] = result
         if not selected:
             self.tell(())
         return selected

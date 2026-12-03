@@ -177,6 +177,26 @@ def test_one_routed_identity_answers_each_distinct_original_proposal(tmp_path: P
     assert policy.batch_ends == [1, 2]
 
 
+@pytest.mark.parametrize('screened_first', [False, True])
+def test_screened_alias_uses_the_same_batch_paid_measurement(tmp_path: Path, screened_first: bool) -> None:
+    oracle = TwoLeg()
+    coarse = _action(0.5, 0.6)
+    fine = oracle.routed(coarse, 1)
+    batch = [fine, coarse] if screened_first else [coarse, fine]
+    choices = np.array([RouteChoice.SCREENED, 1] if screened_first else [1, RouteChoice.SCREENED])
+    inner = Scripted([[_action(0.1, 0.2)], batch])
+    record = Record(tmp_path / 'mixed.jsonl')
+    policy = RoutingPolicy(inner, oracle, PROBLEM, record, lambda _p, _r: choices)
+    policy.tell([oracle.answer(a) for a in policy.ask(2)])
+    assert policy.ask(2) == [fine]
+    assert Archive(PROBLEM, record).result(fine.identity) is None
+    measured = oracle.answer(fine)
+    policy.tell([measured])
+    assert [result.action for result in inner.told[-1]] == batch
+    assert [result.cell for result in inner.told[-1]] == [measured.cell, measured.cell]
+    assert policy.results()[-1] == measured
+
+
 def test_a_bad_result_batch_is_refused_before_any_answer_is_told(tmp_path: Path) -> None:
     asked = _action(0.1, 0.2)
     inner = Scripted([[asked]])
