@@ -285,8 +285,8 @@ def test_a_large_soft_slack_cannot_make_a_feasible_hard_target_infeasible() -> N
     assert answer.x[0] == pytest.approx(0.75, abs=1e-10)
 
 
-def test_scaled_soft_row_keeps_a_nonbinary_analytic_optimum() -> None:
-    scale = 1e7
+@pytest.mark.parametrize('scale', [1e-150, 1e7, 1e155])
+def test_scaled_soft_row_keeps_a_nonbinary_analytic_optimum(scale: float) -> None:
     answer = operator.bounded_projection(
         np.eye(1),
         np.array([-1.0]),
@@ -297,7 +297,8 @@ def test_scaled_soft_row_keeps_a_nonbinary_analytic_optimum() -> None:
         upper=np.ones(1),
         soft_a_in=np.array([[scale]]),
         soft_b_in=np.zeros(1),
-        soft_weights=np.array([2.0 / scale**2]),
+        # Divide successively: scale**2 can overflow even though the weight and normalized price fit.
+        soft_weights=np.array([(2.0 / scale) / scale]),
     )
     # With the hinge active the derivative is 3*x - 1, independently of the row units.
     assert answer.feasible
