@@ -152,6 +152,8 @@ class CheckpointContext:
             done and last + 1 != stage and not exhausted
         ):
             refuse('stage does not follow the stored evaluation history')
+        if done and not np.array_equal(design, accepted):
+            refuse('a completed checkpoint must return its evaluated design')
         optimizer = self.settings['optimizer']
         raw_mma = data['mma']
         if (raw_mma is not None) != (stage == last and optimizer != 'oc'):

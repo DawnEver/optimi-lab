@@ -70,12 +70,13 @@ def _run(
     max_iter: int | None = None,
     filter_type: type[DensityFilter | HelmholtzFilter] = DensityFilter,
     radius: float = 1.4,
+    continuation: Continuation = CONTINUATION,
 ) -> TopologyResult:
     return topology_optimize(
         toy,
         filter_type(toy.domain, radius, unit='mm'),
         optimizer=optimizer,
-        continuation=CONTINUATION,
+        continuation=continuation,
         x0=WARM if resume is None else None,
         move=move,
         robust=robust,
@@ -217,6 +218,33 @@ def test_gcmma_cannot_have_accepted_more_points_than_it_evaluated() -> None:
     consumer = Toy()
     with pytest.raises(Refusal, match='accepted-point count.*iteration'):
         _run(consumer, 'gcmma', resume=saved, robust=True)
+    assert not consumer.evaluated
+
+
+def test_oc_stage_limit_returns_and_restores_the_last_evaluated_design() -> None:
+    continuation = Continuation(betas=(0.8,), iterations=1)
+    toy, resumed = Toy(), Toy()
+    snapshots: list[dict[str, Any]] = []
+    result = _run(toy, 'oc', max_iter=2, continuation=continuation, checkpoint=snapshots.append)
+    assert len(toy.evaluated) == len(result.history) == len(snapshots) == 1
+    saved = snapshots[0]
+    np.testing.assert_array_equal(result.design, WARM)
+    np.testing.assert_array_equal(result.physical[0], toy.evaluated[-1])
+    assert saved['design'] == saved['accepted'] == WARM.tolist()
+    replay = _run(resumed, 'oc', max_iter=2, continuation=continuation, resume=saved)
+    assert not resumed.evaluated
+    np.testing.assert_array_equal(replay.physical, result.physical)
+    assert replay.history == result.history
+
+
+def test_a_terminal_checkpoint_cannot_return_an_unevaluated_design() -> None:
+    snapshots: list[dict[str, Any]] = []
+    _run(Toy(), 'mma', max_iter=1, checkpoint=snapshots.append)
+    saved = snapshots[-1]
+    saved['design'][0] += 0.1
+    consumer = Toy()
+    with pytest.raises(Refusal, match='completed checkpoint.*evaluated design'):
+        _run(consumer, 'mma', max_iter=1, resume=saved)
     assert not consumer.evaluated
 
 

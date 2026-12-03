@@ -239,8 +239,11 @@ def topology_optimize(
                 z = design
                 for iteration in range(already_evaluated, continuation.iterations):
                     evaluate(z)
+                    at_limit = iteration + 1 == continuation.iterations
+                    if at_limit and stage + 1 == stages:
+                        break  # no next evaluation: the published design must be the one just measured
                     z = _oc_step(last[0], move)
-                    if iteration + 1 < continuation.iterations:
+                    if not at_limit:
                         publish(stage, z, previous[0])
                 design = z
             else:
