@@ -137,9 +137,9 @@ class RoutingPolicy:
             routed_key = routed_action.identity.key
             if routed_key not in self.originals:
                 selected.append(routed_action)
-                archive.submit(routed_action)
                 self.originals[routed_key] = set()
             self.originals[routed_key].add(action.identity.key)
+        newly_screened: list[Result] = []
         for action in screened:
             key = action.identity.key
             if key in self.originals:
@@ -155,8 +155,14 @@ class RoutingPolicy:
                 self.ready[key] = persisted
                 continue
             result = self.oracle.screened(action)
-            archive.tell(result)
+            newly_screened.append(result)
             self.ready[key] = result
+        # Resolve every route before filing any event: a refused batch must
+        # not leave a pending action that the dispatcher never received.
+        for action in selected:
+            archive.submit(action)
+        for result in newly_screened:
+            archive.tell(result)
         if not selected:
             self.tell(())
         return selected

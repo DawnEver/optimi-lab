@@ -274,12 +274,16 @@ def test_screening_does_not_guess_between_distinct_archived_routes(tmp_path: Pat
 
     record = Record(tmp_path / 'ambiguous.jsonl')
     oracle = ThreeLeg()
-    earlier, seed = _action(0.5, 0.6), _action(0.1, 0.2)
+    earlier, seed, paid = _action(0.5, 0.6), _action(0.1, 0.2), _action(0.7, 0.8)
     archive = Archive(PROBLEM, record)
     for index in (1, 2):
         archive.tell(oracle.answer(oracle.routed(earlier, index)))
     policy = RoutingPolicy(
-        Scripted([[seed], [earlier]]), oracle, PROBLEM, record, lambda _p, _r: np.array([RouteChoice.SCREENED])
+        Scripted([[seed], [paid, earlier]]),
+        oracle,
+        PROBLEM,
+        record,
+        lambda _p, _r: np.array([0, RouteChoice.SCREENED]),
     )
     policy.tell([oracle.answer(action) for action in policy.ask(2)])
     before = list(record.replay())
