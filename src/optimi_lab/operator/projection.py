@@ -28,6 +28,9 @@ def bounded_projection(
 
     Supply all three soft arguments to add ``0.5 * sum(soft_weights * max(soft_a_in @ x - soft_b_in, 0)**2)``.
     Zero weights remove rows. The lift prices only violations and never relaxes a hard row or bound.
+    A soft equality ``a @ x = b`` is the pair ``(a, b)``, ``(-a, -b)`` with the same weight on both rows:
+    exactly one hinge contributes away from the target. Rescaling a row and its limit by a positive factor
+    preserves the penalty if its weight is divided by the square of that factor.
 
     Inequality multipliers follow the upper box, lower box, fixed halfspaces, upper and lower target rows.
     Internal slack variables and their multipliers are not returned. Solver refusals propagate;

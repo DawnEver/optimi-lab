@@ -139,6 +139,30 @@ def test_satisfied_and_zero_weight_soft_rows_do_not_price_the_step() -> None:
     assert answer.x[0] == pytest.approx(-0.75, abs=1e-10)
 
 
+@pytest.mark.parametrize(('pull', 'expected'), [(0.0, 0.36), (-4.0, 0.46)])
+@pytest.mark.parametrize('row_scale', [1.0, 8.0])
+def test_a_soft_equality_prices_either_sign_without_moving_a_held_row(
+    pull: float, expected: float, row_scale: float
+) -> None:
+    # Along y = 1 - x, the proximal derivative is 4*x + pull and the soft residual is 3*x - 1.2.
+    # Price either sign with weight 4: the total derivative is 40*x + pull - 14.4.
+    answer = operator.bounded_projection(
+        np.array([[4.0, 1.0], [1.0, 2.0]]),
+        np.array([pull, -1.0]),
+        rows=np.ones((1, 2)),
+        rhs=np.ones(1),
+        tolerance=np.zeros(1),
+        lower=np.zeros(2),
+        upper=np.ones(2),
+        soft_a_in=row_scale * np.array([[2.0, -1.0], [-2.0, 1.0]]),
+        soft_b_in=row_scale * np.array([0.2, -0.2]),
+        soft_weights=np.full(2, 4.0 / row_scale**2),
+    )
+    assert answer.feasible
+    np.testing.assert_allclose(answer.x, [expected, 1.0 - expected], rtol=0.0, atol=1e-10)
+    assert answer.multipliers_in.shape == (6,)
+
+
 def test_a_large_soft_slack_cannot_make_a_feasible_hard_target_infeasible() -> None:
     # Feasibility requires x = 0.75 and slack = 7500. The slack size is not a physical violation.
     answer = operator.bounded_projection(
