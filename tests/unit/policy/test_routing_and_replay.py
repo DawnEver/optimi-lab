@@ -184,10 +184,13 @@ def test_a_design_decided_at_another_fidelity_is_reused_when_screened_and_listed
     policy.tell([oracle.answer(a) for a in policy.ask(5)])
     routed = policy.ask(5)
     assert routed[0].identity.key != design.identity.key
-    policy.tell([oracle.answer(a) for a in routed])
-    reused = policy.ask(5)
-    assert [a.identity.key for a in reused] == [design.identity.key]
-    policy.tell([oracle.answer(a) for a in reused])
+    measured = oracle.answer(routed[0])
+    policy.tell([measured])
+    assert policy.ask(5) == []  # Screening a known proposal does not dispatch the original (coarse) leg.
+    (reused,) = inner.told[-1]
+    assert reused.action == design
+    assert reused.cell == measured.cell
+    assert policy.results()[-1].action == routed[0]
     assert len(policy.results()) == 2
 
 

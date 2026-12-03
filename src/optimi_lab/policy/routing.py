@@ -82,8 +82,8 @@ class RoutingPolicy:
         self.solver, self.oracle, self.problem, self.record, self.router = solver, oracle, problem, record, router
         self.order: tuple[Action, ...] = ()
         # A routed identity can answer several original proposals (e.g. two fidelities mapped to one leg).
-        self.originals: dict[str, dict[str, Action]] = {}
-        self.screened: dict[str, Result] = {}
+        self.originals: dict[str, set[str]] = {}
+        self.ready: dict[str, Result] = {}
         self.batch_ends: list[int] = []
         # Only answers ALREADY TOLD, never the archive's later generations; references, not a store.
         self.observed: dict[str, Result] = {}
@@ -93,8 +93,8 @@ class RoutingPolicy:
         return tuple(self.observed.values())
 
     def ask(self, capacity: int) -> list[Action]:
-        # The run reads an empty ask as termination, so a batch the policy screened entirely is told
-        # here and the next is asked; each such tell consumes one bounded batch, so this cannot loop.
+        # The run reads an empty ask as termination, so a batch answered entirely without a dispatch
+        # is told here and the next is asked; each such tell consumes one bounded batch.
         while not self.solver.done:
             selected = self._ask_batch(capacity)
             if selected or not self.order:
@@ -105,7 +105,7 @@ class RoutingPolicy:
         self.order = tuple(self.solver.ask(capacity))
         if any(not isinstance(action, Action) for action in self.order):
             refuse('ask(capacity) must return Actions, not an untyped coordinate array')
-        self.originals, self.screened = {}, {}
+        self.originals, self.ready = {}, {}
         if not self.order:
             return []
         archive = Archive(self.problem, self.record)
@@ -131,37 +131,37 @@ class RoutingPolicy:
             if index == RouteChoice.SCREENED:
                 known = self.observed.get(action.identity.key)
                 if known is not None and known.cell.status.decided:
-                    selected.append(action)
-                    self.originals.setdefault(action.identity.key, {})[action.identity.key] = action
+                    self.ready[action.identity.key] = known
                     continue
                 result = self.oracle.screened(action)
                 archive.submit(action)
                 persisted = archive.result(action.identity)
                 if persisted is None or not persisted.cell.status.decided:
                     archive.tell(result)
-                self.screened[action.identity.key] = result
+                self.ready[action.identity.key] = result
             else:
                 # No router: the solver chose the leg (its action's fidelity), or there is one leg.
                 routed_action = action if self.router is None else self.oracle.routed(action, index)
                 selected.append(routed_action)
                 archive.submit(routed_action)
-                self.originals.setdefault(routed_action.identity.key, {})[action.identity.key] = action
+                self.originals.setdefault(routed_action.identity.key, set()).add(action.identity.key)
         if not selected:
             self.tell(())
         return selected
 
     def tell(self, results: Sequence[Result]) -> None:
-        answers = dict(self.screened)
-        observed = dict(self.screened)
+        observed = dict(self.ready)
         for result in results:
-            for key, original in self.originals[result.action.identity.key].items():
-                answers[key] = Result.from_extras(original, result.cell, result.extras())
+            for key in self.originals[result.action.identity.key]:
                 observed[key] = result
+        answers = []
         for action in self.order:
             # Keyed by the ORIGINAL identity, the one `_ask_batch` looks up; the value keeps the routed result.
-            self.observed[action.identity.key] = observed[action.identity.key]
+            effective = observed[action.identity.key]
+            self.observed[action.identity.key] = effective
+            answers.append(Result.from_extras(action, effective.cell, effective.extras()))
         self.batch_ends.append(len(self.observed))
-        self.solver.tell([answers[action.identity.key] for action in self.order])
+        self.solver.tell(answers)
 
     @property
     def done(self) -> bool:
