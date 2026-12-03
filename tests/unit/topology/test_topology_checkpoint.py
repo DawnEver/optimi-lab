@@ -66,6 +66,7 @@ def _run(
     case: str = CASE,
     move: float = 0.2,
     robust: bool = False,
+    max_iter: int | None = None,
 ) -> TopologyResult:
     return topology_optimize(
         toy,
@@ -78,6 +79,7 @@ def _run(
         case_identity=case,
         checkpoint=checkpoint,
         resume=resume,
+        max_iter=max_iter,
     )
 
 
@@ -172,3 +174,27 @@ def test_resumed_mma_objective_must_match_the_last_evaluation_before_any_physics
     with pytest.raises(Refusal, match='MMA objective.*evaluation history'):
         _run(consumer, 'mma', resume=saved)
     assert not consumer.evaluated
+
+
+@pytest.mark.parametrize('budget', [0, -1, False, 1.5])
+def test_an_invalid_evaluation_budget_refuses_before_physics_or_checkpoint(budget: int) -> None:
+    toy = Toy()
+    snapshots: list[dict[str, Any]] = []
+    with pytest.raises(Refusal, match='max_iter.*positive integer'):
+        _run(toy, 'mma', max_iter=budget, checkpoint=snapshots.append)
+    assert not toy.evaluated
+    assert not snapshots
+
+
+def test_a_one_evaluation_budget_checkpoints_without_repeating_physics() -> None:
+    toy, consumer = Toy(), Toy()
+    snapshots: list[dict[str, Any]] = []
+    expected = _run(toy, 'gcmma', robust=True, max_iter=1, checkpoint=snapshots.append)
+    assert len(toy.evaluated) == 3  # one optimizer evaluation consumes three physical realizations
+    assert len(expected.history) == len(snapshots) == 1
+    saved = json.loads(json.dumps(snapshots[0], allow_nan=False))
+    actual = _run(consumer, 'gcmma', robust=True, max_iter=1, resume=saved)
+    assert not consumer.evaluated
+    assert actual.history == expected.history
+    np.testing.assert_array_equal(actual.design, expected.design)
+    np.testing.assert_array_equal(actual.physical, expected.physical)

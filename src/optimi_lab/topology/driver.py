@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from enum import StrEnum
+from numbers import Integral
 from typing import Any
 
 import numpy as np
@@ -150,7 +151,8 @@ def topology_optimize(
     """Minimize *provider*'s objective under its constraints over density, through *density_filter*.
 
     *robust* projects at every threshold of *etas* (else at the middle one only); *x0* defaults to the
-    uniform design at 0.5; *move* caps each step's change of a design variable.
+    uniform design at 0.5; *move* caps each step's change of a design variable. *max_iter*, when given, is
+    a positive integer cap on optimizer evaluations, not on individual physical realizations.
 
     *checkpoint* receives plain data after accepted points and at continuation boundaries for the caller
     to persist. *resume* takes that data back without repeating an accepted evaluation; it and a warm-start
@@ -160,9 +162,11 @@ def topology_optimize(
     optimizer = coerce_enum(Optimizer, optimizer, 'the topology optimizer')
     if resume is not None and x0 is not None:
         refuse('use a topology checkpoint or an x0 warm start, not both')
+    if max_iter is not None and (isinstance(max_iter, bool) or not isinstance(max_iter, Integral) or max_iter < 1):
+        refuse(f'topology max_iter must be a positive integer evaluation budget, got {max_iter!r}')
     chain = DesignChain(density_filter, etas=etas if robust else (etas[len(etas) // 2],))
     n = provider.domain.n_design
-    budget = max_iter if max_iter is not None else len(continuation.betas) * continuation.iterations
+    budget = int(max_iter) if max_iter is not None else len(continuation.betas) * continuation.iterations
     context = None
     restored = None
     if checkpoint is not None or resume is not None:
