@@ -65,6 +65,7 @@ def _run(
     checkpoint: Callable[[dict[str, Any]], None] | None = None,
     case: str = CASE,
     move: float = 0.2,
+    robust: bool = False,
 ) -> TopologyResult:
     return topology_optimize(
         toy,
@@ -73,35 +74,39 @@ def _run(
         continuation=CONTINUATION,
         x0=WARM if resume is None else None,
         move=move,
+        robust=robust,
         case_identity=case,
         checkpoint=checkpoint,
         resume=resume,
     )
 
 
-def _interrupted(toy: Toy, optimizer: str, *, boundary: bool) -> dict[str, Any]:
+def _interrupted(toy: Toy, optimizer: str, *, boundary: bool, robust: bool = False) -> dict[str, Any]:
     saved: list[dict[str, Any]] = []
 
     def save(state: dict[str, Any]) -> None:
-        if (boundary and state['stage'] == 1) or (not boundary and state['stage'] == 0 and len(state['history']) == 4):
+        if (boundary and state['stage'] == 1) or (not boundary and state['stage'] == 0 and len(state['history']) >= 4):
             saved.append(json.loads(json.dumps(state, allow_nan=False)))
             raise Interrupted
 
     with pytest.raises(Interrupted):
-        _run(toy, optimizer, checkpoint=save)
+        _run(toy, optimizer, checkpoint=save, robust=robust)
     return saved[0]
 
 
-@pytest.mark.parametrize('optimizer', ['oc', 'mma'])
+@pytest.mark.parametrize(('optimizer', 'robust'), [('oc', False), ('mma', False), ('gcmma', True)])
 @pytest.mark.parametrize('boundary', [False, True], ids=['mid-stage', 'beta-boundary'])
-def test_checkpoint_restores_the_same_accepted_trajectory_and_result(optimizer: str, boundary: bool) -> None:
+def test_checkpoint_restores_the_same_accepted_trajectory_and_result(
+    optimizer: str, robust: bool, boundary: bool
+) -> None:
     straight, partial, resumed = Toy(), Toy(), Toy()
-    expected = _run(straight, optimizer)
-    state = _interrupted(partial, optimizer, boundary=boundary)
-    actual = _run(resumed, optimizer, resume=state)
+    expected = _run(straight, optimizer, robust=robust)
+    state = _interrupted(partial, optimizer, boundary=boundary, robust=robust)
+    actual = _run(resumed, optimizer, resume=state, robust=robust)
 
     assert partial.evaluated and resumed.evaluated
-    assert len(partial.evaluated) == len(state['history'])
+    realizations = 3 if robust else 1
+    assert len(partial.evaluated) == realizations * len(state['history'])
     assert actual.history == expected.history
     np.testing.assert_array_equal([*partial.evaluated, *resumed.evaluated], straight.evaluated)
     np.testing.assert_array_equal(actual.design, expected.design)
