@@ -133,11 +133,12 @@ class RoutingPolicy:
                 if known is not None and known.cell.status.decided:
                     self.ready[action.identity.key] = known
                     continue
-                result = self.oracle.screened(action)
-                archive.submit(action)
                 persisted = archive.result(action.identity)
-                if persisted is None or not persisted.cell.status.decided:
-                    archive.tell(result)
+                if persisted is not None and persisted.cell.status.decided:
+                    self.ready[action.identity.key] = persisted
+                    continue
+                result = self.oracle.screened(action)
+                archive.tell(result)
                 self.ready[action.identity.key] = result
             else:
                 # No router: the solver chose the leg (its action's fidelity), or there is one leg.

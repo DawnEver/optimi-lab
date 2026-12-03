@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from lab_commons.outcomes import SUBMITTED, Cell, Event, Reason, Record, Status
 
+from optimi_lab.archive import Archive
 from optimi_lab.core.errors import Refusal
 from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.policy import Batches, DecidedReplay, RouteChoice, RoutingPolicy, ScreeningOracle, VariationPolicy
@@ -192,6 +193,30 @@ def test_a_design_decided_at_another_fidelity_is_reused_when_screened_and_listed
     assert reused.cell == measured.cell
     assert policy.results()[-1].action == routed[0]
     assert len(policy.results()) == 2
+
+
+def test_screening_replays_an_exact_decided_measurement_from_a_previous_run(tmp_path: Path) -> None:
+    record = Record(tmp_path / 'reopened.jsonl')
+    oracle = Toy()
+    earlier, seed = _action(0.5, 0.6), _action(0.1, 0.2)
+    archive = Archive(PROBLEM, record)
+    archive.submit(earlier)
+    measured = oracle.answer(earlier)
+    archive.tell(measured)
+    inner = Scripted([[seed], [earlier]])
+
+    def router(_points, observed):
+        assert [result.action for result in observed] == [seed]
+        return np.array([RouteChoice.SCREENED])
+
+    policy = RoutingPolicy(inner, oracle, PROBLEM, record, router)
+    policy.tell([oracle.answer(action) for action in policy.ask(2)])
+    before = list(record.replay())
+    assert policy.ask(2) == []
+    (answer,) = inner.told[-1]
+    assert answer.action == earlier
+    assert answer.cell == measured.cell
+    assert list(record.replay()) == before
 
 
 def test_a_router_answer_outside_the_declared_evaluators_is_refused(tmp_path: Path) -> None:
