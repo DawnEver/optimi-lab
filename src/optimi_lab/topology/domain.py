@@ -69,7 +69,7 @@ def _positive_vector(value: np.ndarray, count: int, what: str) -> np.ndarray:
     return array
 
 
-def _cell_indices(value: np.ndarray, count: int, what: str, *, pairs: bool = False) -> np.ndarray:
+def _indices(value: np.ndarray, count: int, what: str, *, entity: str = 'cell', pairs: bool = False) -> np.ndarray:
     indices = np.asarray(value)
     if pairs and indices.shape == (0,):
         indices = indices.reshape(0, 2)
@@ -78,10 +78,25 @@ def _cell_indices(value: np.ndarray, count: int, what: str, *, pairs: bool = Fal
         refuse(f'{what} must have shape {shape}; got {indices.shape}')
     if indices.size:
         if not np.issubdtype(indices.dtype, np.integer):
-            refuse(f'{what} must contain integer cell indices')
+            refuse(f'{what} must contain integer {entity} indices')
         if indices.min() < 0 or indices.max() >= count:
-            refuse(f'{what} names a cell outside 0..{count - 1}')
+            refuse(f'{what} names a {entity} outside 0..{count - 1}')
     return _frozen(indices, int)
+
+
+def _adjacent_cells(value: np.ndarray, count: int) -> np.ndarray:
+    adjacency = _indices(value, count, 'adjacency', pairs=True)
+    loops = np.flatnonzero(adjacency[:, 0] == adjacency[:, 1])
+    if loops.size:
+        row = loops[0]
+        refuse(f'adjacency row {row} is a self-loop at cell {adjacency[row, 0]}')
+    # Check unordered pairs without changing their stored orientation or the order of the face measures.
+    pairs, multiplicity = np.unique(np.sort(adjacency, axis=1), axis=0, return_counts=True)
+    repeated = pairs[multiplicity > 1]
+    if repeated.size:
+        left, right = repeated[0]
+        refuse(f'adjacency repeats the pair of cells {left} and {right}')
+    return adjacency
 
 
 class DesignDomain:
@@ -112,15 +127,19 @@ class DesignDomain:
             refuse('a design domain declares its length unit')
         self.length_unit = length_unit
         self.measures = _positive_vector(measures, n, 'cell measures')
-        self.adjacency = _cell_indices(adjacency, n, 'adjacency', pairs=True)
+        self.adjacency = _adjacent_cells(adjacency, n)
         self.faces = _positive_vector(faces, len(self.adjacency), 'interior face measures')
-        self.boundary_cells = _cell_indices(boundary_cells, n, 'boundary')
+        self.boundary_cells = _indices(boundary_cells, n, 'boundary')
         b = len(self.boundary_cells)
         self.boundary_faces = _positive_vector(boundary_faces, b, 'boundary face measures')
         self.boundary_distances = _positive_vector(boundary_distances, b, 'boundary distances')
         self.solid = _frozen(np.zeros(n, bool) if solid is None else solid, bool, (n,))
         self.void = _frozen(np.zeros(n, bool) if void is None else void, bool, (n,))
-        self.design_index = _frozen(np.arange(n) if design_index is None else design_index, int, (n,))
+        self.design_index = _indices(
+            np.arange(n) if design_index is None else design_index, n, 'design_index', entity='design variable'
+        )
+        if self.design_index.shape != (n,):
+            refuse(f'design_index must have one entry per cell; need {n}, got {len(self.design_index)}')
         if np.any(self.solid & self.void):
             refuse(f'cells {np.flatnonzero(self.solid & self.void).tolist()} are both solid and void')
         index = self.design_index

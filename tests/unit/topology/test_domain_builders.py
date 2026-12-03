@@ -26,6 +26,9 @@ FAN_CELLS = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
         ('measures', [[1.0], [2.0]], 'cell measures must be one-dimensional'),
         ('adjacency', [[0.0, 1.9]], 'adjacency must contain integer cell indices'),
         ('adjacency', [0, 1], 'adjacency must have shape'),
+        ('design_index', [0.0, 1.9], 'design_index must contain integer design variable indices'),
+        ('design_index', [0, 2], 'design_index names a design variable outside'),
+        ('design_index', [0], 'design_index must have one entry per cell'),
         ('faces', [0.0], 'interior face measures must be finite and positive'),
         ('boundary_cells', [2], 'boundary names a cell outside'),
         ('boundary_cells', [True], 'boundary must contain integer cell indices'),
@@ -47,6 +50,18 @@ def test_a_direct_mesh_domain_refuses_invalid_provider_geometry(field: str, brok
     data[field] = broken
     with pytest.raises(Refusal, match=message):
         DesignDomain(**{name: np.array(values) for name, values in data.items()}, length_unit='m')
+
+
+@pytest.mark.parametrize(
+    ('adjacency', 'message'),
+    [
+        ([[0, 0]], 'adjacency row 0 is a self-loop at cell 0'),
+        ([[0, 1], [1, 0]], 'adjacency repeats the pair of cells 0 and 1'),
+    ],
+)
+def test_a_direct_mesh_domain_refuses_an_invalid_cell_pair(adjacency: list[list[int]], message: str) -> None:
+    with pytest.raises(Refusal, match=message):
+        DesignDomain(np.array([[0.0, 0.0], [1.0, 0.0]]), np.ones(2), np.array(adjacency), np.ones(len(adjacency)), 'm')
 
 
 def test_a_triangle_fan_is_its_hand_derived_cell_graph() -> None:
