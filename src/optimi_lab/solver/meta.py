@@ -187,8 +187,8 @@ def memetic(
     results the exploration was told; the refinements run one after another, the best design's first.
 
     With *distinct_exploration*, count action identities rather than asks and refine each canonical design at
-    most once. Its representative is from the earliest constrained Pareto front of all observations, with
-    crowding breaking ties. Replicates remain distinct evaluations but not distinct starts. Repeated results
+    most once. Rank the complete observations by constrained Pareto front and crowding before taking the
+    first observation per design. Replicates remain distinct evaluations but not distinct starts. Repeated results
     are still told in place by the run's existing cache. A stage yields to refinement after more consecutive
     decided repeats than it has decided identities, even before spending its cap.
 
@@ -210,32 +210,32 @@ def memetic(
                 f'the exploration told no complete design in its {len(head.results)} evaluation(s); nothing to refine'
             )
         values, violation = score_rows(problem, None, complete)
-        rows = (
-            _distinct_start_rows(problem, complete, values, violation)
+        selected = (
+            _distinct_start_rows(problem, complete, values, violation, polish)
             if distinct_exploration
-            else np.arange(len(complete))
+            else crowding_select(values, min(polish, len(complete)), violation=violation)
         )
-        for index in crowding_select(values[rows], min(polish, len(rows)), violation=violation[rows]):
-            yield refine(problem, capability, complete[rows[index]].action.design)
+        for index in selected:
+            yield refine(problem, capability, complete[index].action.design)
 
     return Chain(stages())
 
 
 def _distinct_start_rows(
-    problem: Problem, complete: Sequence[Result], values: np.ndarray, violation: np.ndarray
+    problem: Problem, complete: Sequence[Result], values: np.ndarray, violation: np.ndarray, count: int
 ) -> np.ndarray:
-    """Take the first globally ranked observation of each design, retaining design order for final selection."""
+    """Filter the global ranking without re-ranking the surviving representatives."""
     designs = [problem.identify(result.action.design).key for result in complete]
-    order = dict.fromkeys(designs)
-    if len(designs) == len(order):
-        return np.arange(len(designs))
+    unique = len(set(designs))
+    if len(designs) == unique:
+        return crowding_select(values, min(count, unique), violation=violation)
     chosen: dict[str, int] = {}
     for front in constrained_non_dominated_sorting(values, violation, only_first_front=False):
         for index in front[np.argsort(-crowding_distance(values[front]), kind='stable')]:
             chosen.setdefault(designs[index], int(index))
-        if len(chosen) == len(order):
-            break
-    return np.array([chosen[design] for design in order])
+            if len(chosen) == count:
+                return np.array(list(chosen.values()), dtype=np.intp)
+    return np.array(list(chosen.values()), dtype=np.intp)
 
 
 def warm_start(archive: Archive, n: int, embedding: Embedding | None = None) -> np.ndarray:

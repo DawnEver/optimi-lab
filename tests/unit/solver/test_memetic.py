@@ -234,6 +234,38 @@ def test_a_replicate_in_the_global_front_represents_its_design(tmp_path, reverse
     assert starts == [DEEP, 0.0]
 
 
+def test_distinct_starts_keep_global_crowding_when_one_design_owns_both_extremes(tmp_path):
+    problem = Problem(SPACE, (Objective('f'), Objective('g')))
+    capability = Capability(outputs=('f', 'g'))
+    observations = [(DEEP, 0, 0), (DEEP, 1, 10), (-1.0, 0, 1), (0.0, 0, 2), (1.0, 0, 6), (2.0, 0, 9)]
+    actions = [Action.of(problem, capability, {'x': x}, replicate=i) for x, i, _ in observations]
+    scores = {action.identity.key: s for action, (_, _, s) in zip(actions, observations, strict=True)}
+    starts = []
+
+    def refine(_problem, _capability, start):
+        starts.append(start['x'])
+        return _Batches([])
+
+    def evaluate(action):
+        score = scores[action.identity.key]
+        return {'f': score, 'g': 10 - score}
+
+    solver = memetic(
+        problem,
+        capability,
+        explore=_Batches([actions]),
+        evaluations=len(actions),
+        polish=2,
+        refine=refine,
+        distinct_exploration=True,
+    )
+    outcome = run(
+        problem, from_function(evaluate, capability), solver, Record(tmp_path / 'global.jsonl'), Budget(evaluations=8)
+    )
+    assert outcome.ledger.evaluations == len(actions)
+    assert starts == [DEEP, 1.0]  # The widest interior neighborhood is (2, 9), around score 6.
+
+
 def test_a_retryable_result_is_not_a_decided_repeat(tmp_path):
     capability = Capability(outputs=('f',))
     first = Action.of(PROBLEM, capability, {'x': 0.0})
