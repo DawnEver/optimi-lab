@@ -12,13 +12,26 @@ from study_toys import AXES, PROBLEM, READINGS, SPACE, Codec, Publisher, Toy
 from optimi_lab.archive import Archive
 from optimi_lab.core.errors import Refusal
 from optimi_lab.operator import Risk
-from optimi_lab.policy import RouteChoice
+from optimi_lab.policy import RandomScreen, RouteChoice
 from optimi_lab.problem import Problem
 from optimi_lab.problem.declarations import Uncertainty
 from optimi_lab.run import Termination
 from optimi_lab.study import FixedDesign, Request, SearchStrategy, SurrogateStrategy, search, study
 
 START = np.array([[0.1, 2.5], [0.4, 3.0], [0.7, 3.5], [0.9, 2.2]])
+
+
+def test_a_random_control_consumes_only_the_dispatched_solve_budget(tmp_path: Path) -> None:
+    path, toy = tmp_path / 'r.jsonl', Toy()
+    cap = 2 * len(START) + 1
+    control = RandomScreen(keep=0.5, seed=1)
+    result = search(PROBLEM, toy, Record(path), population=len(START), initial=START, router=control, solves=cap)
+    assert result.execution is not None
+    assert result.execution.stop.reason is Termination.EVALUATIONS
+    assert result.execution.ledger.evaluations == len(toy.published) == cap
+    filed = Archive(PROBLEM, Record(path)).history()
+    assert sum(row.cell.status == Status.OK for row in filed) == cap
+    assert any(row.cell.status == Status.SCREENED for row in filed)
 
 
 def test_a_partially_screened_search_files_skips_without_charging_the_solve_budget(tmp_path: Path) -> None:

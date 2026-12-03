@@ -27,6 +27,7 @@ from optimi_lab.policy.proposals import (
 )
 from optimi_lab.policy.replay import DecidedReplay
 from optimi_lab.policy.routing import RouteChoice, RouteRule, RoutingPolicy, ScreeningOracle, natural
+from optimi_lab.policy.screening import FittedScreen, RandomScreen, ScreeningRule, context_features
 from optimi_lab.policy.steering import (
     SURROGATE_STEERING_FLOOR_R2,
     Evaluated,
@@ -61,11 +62,14 @@ __all__ = [
     'Batches',
     'DecidedReplay',
     'Evaluated',
+    'FittedScreen',
+    'RandomScreen',
     'RouteChoice',
     'RouteRule',
     'RoutingPolicy',
     'ScoredModel',
     'ScreeningOracle',
+    'ScreeningRule',
     'Selection',
     'Steering',
     'SurrogateFit',
@@ -73,6 +77,7 @@ __all__ = [
     'VariationRule',
     'best_model',
     'build_steered_solver',
+    'context_features',
     'feasible_front',
     'fit_surrogate',
     'natural',
