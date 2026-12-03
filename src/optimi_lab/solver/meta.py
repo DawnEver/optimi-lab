@@ -129,26 +129,45 @@ def ipop_cmaes(
 
 
 class _Capped:
-    """*solver* asked no more than *evaluations* actions; done once that many are told, keeping what was told."""
+    """Cap a stage's asks and keep what was told, without taking over the run's identity cache."""
 
-    def __init__(self, solver: Solver, evaluations: int) -> None:
+    def __init__(self, solver: Solver, evaluations: int, *, distinct: bool) -> None:
         if evaluations < 1:
             refuse(f'evaluations must be at least 1, got {evaluations!r}')
         self._solver, self._cap = solver, evaluations
+        self._distinct = distinct
         self._asked = 0
+        self._pending = 0
+        self._seen: set[str] = set()
+        self._decided: set[str] = set()
+        self._repeats = 0
         self.results: list[Result] = []
 
     def ask(self, capacity: int) -> Sequence[Action]:
         actions = self._solver.ask(min(capacity, self._cap - self._asked)) if self._asked < self._cap else []
-        self._asked += len(actions)
+        if self._distinct:
+            keys = {action.identity.key for action in actions}
+            self._repeats = self._repeats + len(actions) if keys and keys <= self._decided else 0
+            self._seen.update(keys)
+            self._asked = len(self._seen)
+            self._pending += len(actions)
+        else:
+            self._asked += len(actions)
         return actions
 
     def tell(self, results: Sequence[Result]) -> None:
         self.results.extend(results)
+        if self._distinct:
+            self._pending -= len(results)
+            self._decided.update(r.action.identity.key for r in results if r.cell.status.decided)
         self._solver.tell(results)
 
     @property
     def done(self) -> bool:
+        if self._distinct:
+            return self._pending == 0 and (
+                self._asked >= self._cap or self._repeats > len(self._decided) or self._solver.done
+            )
         return len(self.results) >= self._cap or self._solver.done
 
 
@@ -160,11 +179,16 @@ def memetic(
     evaluations: int,
     refine: Callable[[Problem, Capability, Mapping[str, object]], Solver],
     polish: int = 1,
+    distinct_exploration: bool = False,
 ) -> Chain:
     """*explore* for *evaluations* actions, then ``refine(problem, capability, start)`` from its *polish* best designs.
 
     "Best" is the constrained Pareto ranking with crowding broken (as :func:`warm_start`), over the complete
     results the exploration was told; the refinements run one after another, the best design's first.
+
+    With *distinct_exploration*, count action identities rather than asks and refine each identity at most
+    once. Repeated results are still told in place by the run's existing cache. A stage yields to refinement
+    after more consecutive decided repeats than it has decided identities, even before spending its cap.
 
     Raises:
         Refusal: the exploration told no complete result -- there is no design to refine from.
@@ -172,11 +196,13 @@ def memetic(
     """
     if polish < 1:
         refuse(f'polish must be at least 1, got {polish!r}')
-    head = _Capped(explore, evaluations)
+    head = _Capped(explore, evaluations, distinct=distinct_exploration)
 
     def stages() -> Iterator[Solver]:
         yield head
         complete = [r for r in head.results if r.cell.status is Status.OK]
+        if distinct_exploration:
+            complete = list({r.action.identity.key: r for r in complete}.values())
         if not complete:
             refuse(
                 f'the exploration told no complete design in its {len(head.results)} evaluation(s); nothing to refine'
