@@ -111,6 +111,33 @@ def test_nearby_incompatible_targets_do_not_skip_the_band_objective() -> None:
     assert answer.x[0] == pytest.approx(0.400002, abs=1e-10)
 
 
+@pytest.mark.parametrize('slack', [-0.25, 0.25])
+def test_soft_lift_refuses_an_allegedly_optimal_slack_that_prices_a_satisfied_row(
+    monkeypatch: pytest.MonkeyPatch, slack: float
+) -> None:
+    def inaccurate_lift(h, _g, *, a_in, b_in, x0, tolerance):
+        assert h.shape == (2, 2)
+        x = np.array([0.0, slack])
+        assert np.all(a_in @ x - b_in <= tolerance)
+        assert np.array_equal(x0, [0.0, 0.0])
+        return QPSolution(x, np.empty(0), np.zeros(len(b_in)), True, 0)
+
+    monkeypatch.setattr(projection, 'active_set_qp', inaccurate_lift)
+    with pytest.raises(Refusal, match='soft hinge slack.*price only the violation'):
+        operator.bounded_projection(
+            np.eye(1),
+            np.zeros(1),
+            rows=np.ones((1, 1)),
+            rhs=np.zeros(1),
+            tolerance=np.ones(1),
+            lower=-np.ones(1),
+            upper=np.ones(1),
+            soft_a_in=np.ones((1, 1)),
+            soft_b_in=np.ones(1),
+            soft_weights=np.ones(1),
+        )
+
+
 @pytest.mark.parametrize(('slope', 'expected'), [(1.5, 1 / 1.5), (3.0, None)])
 def test_affine_halfspace_stays_hard_when_targets_relax(slope: float, expected: float | None) -> None:
     answer = operator.bounded_projection(

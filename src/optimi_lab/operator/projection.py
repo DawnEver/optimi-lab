@@ -73,6 +73,9 @@ def bounded_projection(
             and np.all(np.abs(a @ x - b) - width <= atol)
         )
 
+    def hinge(x: np.ndarray) -> np.ndarray:
+        return np.maximum(soft @ x - soft_limits, 0.0)
+
     def solve(width: np.ndarray) -> QPSolution:
         limits = np.concatenate((hi, -lo, limits_in, b + width, -b + width))
         if lifted is None:
@@ -84,7 +87,7 @@ def bounded_projection(
             if not witness.feasible or np.any(inequalities @ witness.x - limits > atol):
                 return witness
             start, spent = witness.x, witness.iterations
-        slack = np.maximum(soft @ start - soft_limits, 0.0)
+        slack = hinge(start)
         found = active_set_qp(
             h,
             g,
@@ -99,8 +102,10 @@ def bounded_projection(
         x = found.x[:n]
         if not qualified(x, width):
             refuse('soft projection lost its original target or bound witness; rescale rows and weights')
-        if np.any(soft @ x - found.x[n:] - soft_limits > atol):
-            refuse('no soft hinge slack witness at this precision; rescale the soft rows and their weights together')
+        if not np.all(np.abs(hinge(x) - found.x[n:]) <= atol):
+            refuse(
+                'soft hinge slack does not price only the violation; rescale the soft rows and their weights together'
+            )
         return QPSolution(
             x, found.multipliers_eq, found.multipliers_in[:original_rows], found.feasible, spent + found.iterations
         )
