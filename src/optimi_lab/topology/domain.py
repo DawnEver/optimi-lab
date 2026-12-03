@@ -60,6 +60,15 @@ def _frozen(value, dtype, shape_head: tuple[int, ...] | None = None) -> np.ndarr
     return array
 
 
+def _positive_vector(value: np.ndarray, count: int, what: str) -> np.ndarray:
+    array = _frozen(value, float)
+    if array.shape != (count,):
+        refuse(f'{what} must be one-dimensional with {count} entries; got {array.shape}')
+    if not np.isfinite(array).all() or np.any(array <= 0.0):
+        refuse(f'{what} must be finite and positive')
+    return array
+
+
 class DesignDomain:
     """The cells of a density design; see the module docstring. Every array is stored read-only."""
 
@@ -79,26 +88,30 @@ class DesignDomain:
         design_index: np.ndarray | None = None,
     ) -> None:
         self.centroids = _frozen(centroids, float)
-        n = len(self.centroids)
-        if self.centroids.ndim != 2 or n == 0:
+        if self.centroids.ndim != 2 or 0 in self.centroids.shape:
             refuse(f'centroids must be a non-empty (n, d) array, got shape {self.centroids.shape}')
+        if not np.isfinite(self.centroids).all():
+            refuse('cell centroids must be finite')
+        n = len(self.centroids)
         if not length_unit:
             refuse('a design domain declares its length unit')
         self.length_unit = length_unit
-        self.measures = _frozen(measures, float, (n,))
+        self.measures = _positive_vector(measures, n, 'cell measures')
         self.adjacency = _frozen(np.reshape(adjacency, (-1, 2)), int)
-        self.faces = _frozen(faces, float, (len(self.adjacency),))
+        self.faces = _positive_vector(faces, len(self.adjacency), 'interior face measures')
         b = len(np.atleast_1d(boundary_cells))
         self.boundary_cells = _frozen(boundary_cells, int, (b,))
-        self.boundary_faces = _frozen(boundary_faces, float, (b,))
-        self.boundary_distances = _frozen(boundary_distances, float, (b,))
+        self.boundary_faces = _positive_vector(boundary_faces, b, 'boundary face measures')
+        self.boundary_distances = _positive_vector(boundary_distances, b, 'boundary distances')
         self.solid = _frozen(np.zeros(n, bool) if solid is None else solid, bool, (n,))
         self.void = _frozen(np.zeros(n, bool) if void is None else void, bool, (n,))
         self.design_index = _frozen(np.arange(n) if design_index is None else design_index, int, (n,))
-        if np.any(self.measures <= 0.0):
-            refuse('every cell measure must be positive')
         if self.adjacency.size and (self.adjacency.min() < 0 or self.adjacency.max() >= n):
             refuse(f'adjacency names a cell outside 0..{n - 1}')
+        if self.boundary_cells.shape != (b,):
+            refuse('boundary cells must be a one-dimensional index array')
+        if b and (self.boundary_cells.min() < 0 or self.boundary_cells.max() >= n):
+            refuse(f'boundary names a cell outside 0..{n - 1}')
         if np.any(self.solid & self.void):
             refuse(f'cells {np.flatnonzero(self.solid & self.void).tolist()} are both solid and void')
         index = self.design_index

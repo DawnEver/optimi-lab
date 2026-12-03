@@ -18,6 +18,33 @@ FAN_VERTICES = np.array([[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [1.0, 1
 FAN_CELLS = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
 
 
+@pytest.mark.parametrize(
+    ('field', 'broken', 'message'),
+    [
+        ('centroids', [[0.0, 0.0], [np.nan, 0.0]], 'cell centroids must be finite'),
+        ('measures', [1.0, np.nan], 'cell measures must be finite and positive'),
+        ('measures', [[1.0], [2.0]], 'cell measures must be one-dimensional'),
+        ('faces', [0.0], 'interior face measures must be finite and positive'),
+        ('boundary_cells', [2], 'boundary names a cell outside'),
+        ('boundary_faces', [np.inf], 'boundary face measures must be finite and positive'),
+        ('boundary_distances', [-0.5], 'boundary distances must be finite and positive'),
+    ],
+)
+def test_a_direct_mesh_domain_refuses_invalid_provider_geometry(field: str, broken: list, message: str) -> None:
+    data = {
+        'centroids': [[0.0, 0.0], [1.0, 0.0]],
+        'measures': [1.0, 2.0],
+        'adjacency': [[0, 1]],
+        'faces': [0.25],
+        'boundary_cells': [0],
+        'boundary_faces': [0.75],
+        'boundary_distances': [0.5],
+    }
+    data[field] = broken
+    with pytest.raises(Refusal, match=message):
+        DesignDomain(**{name: np.array(values) for name, values in data.items()}, length_unit='m')
+
+
 def test_a_triangle_fan_is_its_hand_derived_cell_graph() -> None:
     domain = DesignDomain.from_simplices(FAN_VERTICES, FAN_CELLS, 'mm')
     third = 1.0 / 3.0
