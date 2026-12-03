@@ -198,6 +198,42 @@ def test_refinement_distinguishes_design_seeds_from_evaluated_replicates(
     assert starts == expected_starts
 
 
+@pytest.mark.parametrize('reverse', [False, True])
+def test_a_replicate_in_the_global_front_represents_its_design(tmp_path, reverse):
+    problem = Problem(SPACE, (Objective('f'), Objective('g')))
+    capability = Capability(outputs=('f', 'g'))
+    dominated = Action.of(problem, capability, {'x': DEEP}, replicate=1)
+    tradeoff = Action.of(problem, capability, {'x': DEEP}, replicate=2)
+    other = Action.of(problem, capability, {'x': 0.0})
+    replicates = [tradeoff, dominated] if reverse else [dominated, tradeoff]
+    values = {
+        dominated.identity.key: {'f': 2.0, 'g': 2.0},
+        tradeoff.identity.key: {'f': 5.0, 'g': 0.0},
+        other.identity.key: {'f': 1.0, 'g': 1.0},
+    }
+    starts = []
+
+    def refine(_problem, _capability, start):
+        starts.append(start['x'])
+        return _Batches([])
+
+    solver = memetic(
+        problem,
+        capability,
+        explore=_Batches([[*replicates, other]]),
+        evaluations=3,
+        polish=2,
+        refine=refine,
+        distinct_exploration=True,
+    )
+    oracle = from_function(lambda action: values[action.identity.key], capability)
+    result = run(problem, oracle, solver, Record(tmp_path / 'pareto-replicates.jsonl'), Budget(evaluations=5))
+    assert result.ledger.evaluations == 3
+    # DEEP and 0.0 share the first front through the trade-off observation. In that tied front the
+    # first design encountered is DEEP; choosing its dominated observation would send 0.0 first.
+    assert starts == [DEEP, 0.0]
+
+
 def test_a_retryable_result_is_not_a_decided_repeat(tmp_path):
     capability = Capability(outputs=('f',))
     first = Action.of(PROBLEM, capability, {'x': 0.0})

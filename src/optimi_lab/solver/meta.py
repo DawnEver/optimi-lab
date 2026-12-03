@@ -24,8 +24,8 @@ import numpy as np
 from lab_commons.outcomes import Status
 
 from optimi_lab.archive import Archive
-from optimi_lab.core import SampleKind, SampleSpec, refuse, sample
-from optimi_lab.operator import Scalarisation, crowding_select, tchebycheff
+from optimi_lab.core import SampleKind, SampleSpec, constrained_non_dominated_sorting, refuse, sample
+from optimi_lab.operator import Scalarisation, crowding_distance, crowding_select, tchebycheff
 from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.problem import Embedding, Problem
 from optimi_lab.solver.cmaes import cmaes
@@ -187,9 +187,10 @@ def memetic(
     results the exploration was told; the refinements run one after another, the best design's first.
 
     With *distinct_exploration*, count action identities rather than asks and refine each canonical design at
-    most once, using its best ranked observation. Replicates remain distinct evaluations but not distinct
-    starts. Repeated results are still told in place by the run's existing cache. A stage yields to refinement
-    after more consecutive decided repeats than it has decided identities, even before spending its cap.
+    most once. Its representative is from the earliest constrained Pareto front of all observations, with
+    crowding breaking ties. Replicates remain distinct evaluations but not distinct starts. Repeated results
+    are still told in place by the run's existing cache. A stage yields to refinement after more consecutive
+    decided repeats than it has decided identities, even before spending its cap.
 
     Raises:
         Refusal: the exploration told no complete result -- there is no design to refine from.
@@ -223,17 +224,18 @@ def memetic(
 def _distinct_start_rows(
     problem: Problem, complete: Sequence[Result], values: np.ndarray, violation: np.ndarray
 ) -> np.ndarray:
-    """Choose one ranked observation per canonical design, independent of the action's extra context."""
-    by_design: dict[str, list[int]] = {}
-    for index, result in enumerate(complete):
-        design = problem.identify(result.action.design).key
-        by_design.setdefault(design, []).append(index)
-    return np.array([
-        indices[0]
-        if len(indices) == 1
-        else indices[crowding_select(values[indices], 1, violation=violation[indices])[0]]
-        for indices in by_design.values()
-    ])
+    """Take the first globally ranked observation of each design, retaining design order for final selection."""
+    designs = [problem.identify(result.action.design).key for result in complete]
+    order = dict.fromkeys(designs)
+    if len(designs) == len(order):
+        return np.arange(len(designs))
+    chosen: dict[str, int] = {}
+    for front in constrained_non_dominated_sorting(values, violation, only_first_front=False):
+        for index in front[np.argsort(-crowding_distance(values[front]), kind='stable')]:
+            chosen.setdefault(designs[index], int(index))
+        if len(chosen) == len(order):
+            break
+    return np.array([chosen[design] for design in order])
 
 
 def warm_start(archive: Archive, n: int, embedding: Embedding | None = None) -> np.ndarray:
