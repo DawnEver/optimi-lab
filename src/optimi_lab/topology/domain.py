@@ -69,6 +69,21 @@ def _positive_vector(value: np.ndarray, count: int, what: str) -> np.ndarray:
     return array
 
 
+def _cell_indices(value: np.ndarray, count: int, what: str, *, pairs: bool = False) -> np.ndarray:
+    indices = np.asarray(value)
+    if pairs and indices.shape == (0,):
+        indices = indices.reshape(0, 2)
+    if (pairs and (indices.ndim != 2 or indices.shape[1] != 2)) or (not pairs and indices.ndim != 1):
+        shape = '(k, 2)' if pairs else '(k,)'
+        refuse(f'{what} must have shape {shape}; got {indices.shape}')
+    if indices.size:
+        if not np.issubdtype(indices.dtype, np.integer):
+            refuse(f'{what} must contain integer cell indices')
+        if indices.min() < 0 or indices.max() >= count:
+            refuse(f'{what} names a cell outside 0..{count - 1}')
+    return _frozen(indices, int)
+
+
 class DesignDomain:
     """The cells of a density design; see the module docstring. Every array is stored read-only."""
 
@@ -97,21 +112,15 @@ class DesignDomain:
             refuse('a design domain declares its length unit')
         self.length_unit = length_unit
         self.measures = _positive_vector(measures, n, 'cell measures')
-        self.adjacency = _frozen(np.reshape(adjacency, (-1, 2)), int)
+        self.adjacency = _cell_indices(adjacency, n, 'adjacency', pairs=True)
         self.faces = _positive_vector(faces, len(self.adjacency), 'interior face measures')
-        b = len(np.atleast_1d(boundary_cells))
-        self.boundary_cells = _frozen(boundary_cells, int, (b,))
+        self.boundary_cells = _cell_indices(boundary_cells, n, 'boundary')
+        b = len(self.boundary_cells)
         self.boundary_faces = _positive_vector(boundary_faces, b, 'boundary face measures')
         self.boundary_distances = _positive_vector(boundary_distances, b, 'boundary distances')
         self.solid = _frozen(np.zeros(n, bool) if solid is None else solid, bool, (n,))
         self.void = _frozen(np.zeros(n, bool) if void is None else void, bool, (n,))
         self.design_index = _frozen(np.arange(n) if design_index is None else design_index, int, (n,))
-        if self.adjacency.size and (self.adjacency.min() < 0 or self.adjacency.max() >= n):
-            refuse(f'adjacency names a cell outside 0..{n - 1}')
-        if self.boundary_cells.shape != (b,):
-            refuse('boundary cells must be a one-dimensional index array')
-        if b and (self.boundary_cells.min() < 0 or self.boundary_cells.max() >= n):
-            refuse(f'boundary names a cell outside 0..{n - 1}')
         if np.any(self.solid & self.void):
             refuse(f'cells {np.flatnonzero(self.solid & self.void).tolist()} are both solid and void')
         index = self.design_index
