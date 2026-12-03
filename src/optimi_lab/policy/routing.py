@@ -85,12 +85,13 @@ class RoutingPolicy:
         self.originals: dict[str, set[str]] = {}
         self.ready: dict[str, Result] = {}
         self.batch_ends: list[int] = []
-        # Only answers ALREADY TOLD, never the archive's later generations; references, not a store.
+        # References to answers ALREADY TOLD, never the archive's later generations.
         self.observed: dict[str, Result] = {}
+        self._effective: dict[str, Result] = {}
 
     def results(self) -> tuple[Result, ...]:
-        """The told results, in told order (one per original identity)."""
-        return tuple(self.observed.values())
+        """The told results, in first-told order (one per effective identity)."""
+        return tuple(self._effective.values())
 
     def ask(self, capacity: int) -> list[Action]:
         # The run reads an empty ask as termination, so a batch answered entirely without a dispatch
@@ -133,8 +134,8 @@ class RoutingPolicy:
                 if known is not None and known.cell.status.decided:
                     self.ready[action.identity.key] = known
                     continue
-                persisted = archive.result(action.identity)
-                if persisted is not None and persisted.cell.status.decided:
+                persisted = self._decided_result(archive, action)
+                if persisted is not None:
                     self.ready[action.identity.key] = persisted
                     continue
                 result = self.oracle.screened(action)
@@ -150,6 +151,20 @@ class RoutingPolicy:
             self.tell(())
         return selected
 
+    def _decided_result(self, archive: Archive, action: Action) -> Result | None:
+        exact = archive.result(action.identity)
+        if exact is not None and exact.cell.status.decided:
+            return exact
+        matches: dict[str, Result] = {}
+        for index in range(self.oracle.evaluators):
+            identity = self.oracle.routed(action, index).identity
+            result = archive.result(identity)
+            if result is not None and result.cell.status.decided:
+                matches[identity.key] = result
+        if len(matches) > 1:
+            refuse('screened action has several decided routed answers; return an explicit evaluator index')
+        return next(iter(matches.values()), None)
+
     def tell(self, results: Sequence[Result]) -> None:
         observed = dict(self.ready)
         for result in results:
@@ -160,8 +175,9 @@ class RoutingPolicy:
             # Keyed by the ORIGINAL identity, the one `_ask_batch` looks up; the value keeps the routed result.
             effective = observed[action.identity.key]
             self.observed[action.identity.key] = effective
+            self._effective[effective.action.identity.key] = effective
             answers.append(Result.from_extras(action, effective.cell, effective.extras()))
-        self.batch_ends.append(len(self.observed))
+        self.batch_ends.append(len(self._effective))
         self.solver.tell(answers)
 
     @property

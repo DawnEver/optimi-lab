@@ -173,7 +173,8 @@ def test_one_routed_identity_answers_each_distinct_original_proposal(tmp_path: P
     policy.tell([answer])  # The run deduplicates by the effective Action identity.
     assert [result.action for result in inner.told[-1]] == [coarse, fine, coarse]
     assert all(result.cell == answer.cell for result in inner.told[-1])
-    assert [result.action for result in policy.results()[1:]] == [fine, fine]
+    assert [result.action for result in policy.results()[1:]] == [fine]
+    assert policy.batch_ends == [1, 2]
 
 
 def test_a_design_decided_at_another_fidelity_is_reused_when_screened_and_listed_once(tmp_path: Path) -> None:
@@ -195,13 +196,15 @@ def test_a_design_decided_at_another_fidelity_is_reused_when_screened_and_listed
     assert len(policy.results()) == 2
 
 
-def test_screening_replays_an_exact_decided_measurement_from_a_previous_run(tmp_path: Path) -> None:
+@pytest.mark.parametrize('evaluator', [0, 1])
+def test_screening_replays_a_decided_measurement_from_a_previous_run(tmp_path: Path, evaluator: int) -> None:
     record = Record(tmp_path / 'reopened.jsonl')
-    oracle = Toy()
+    oracle = TwoLeg()
     earlier, seed = _action(0.5, 0.6), _action(0.1, 0.2)
     archive = Archive(PROBLEM, record)
-    archive.submit(earlier)
-    measured = oracle.answer(earlier)
+    effective = oracle.routed(earlier, evaluator)
+    archive.submit(effective)
+    measured = oracle.answer(effective)
     archive.tell(measured)
     inner = Scripted([[seed], [earlier]])
 
@@ -216,6 +219,32 @@ def test_screening_replays_an_exact_decided_measurement_from_a_previous_run(tmp_
     (answer,) = inner.told[-1]
     assert answer.action == earlier
     assert answer.cell == measured.cell
+    assert policy.results()[-1].action == effective
+    assert list(record.replay()) == before
+
+
+def test_screening_does_not_guess_between_distinct_archived_routes(tmp_path: Path) -> None:
+    class ThreeLeg(TwoLeg):
+        evaluators = 3
+
+        def routed(self, action: Action, index: int) -> Action:
+            if index == 2:
+                return Action.of(PROBLEM, Capability(outputs=('f', 'g'), version='toy-third'), dict(action.design))
+            return super().routed(action, index)
+
+    record = Record(tmp_path / 'ambiguous.jsonl')
+    oracle = ThreeLeg()
+    earlier, seed = _action(0.5, 0.6), _action(0.1, 0.2)
+    archive = Archive(PROBLEM, record)
+    for index in (1, 2):
+        archive.tell(oracle.answer(oracle.routed(earlier, index)))
+    policy = RoutingPolicy(
+        Scripted([[seed], [earlier]]), oracle, PROBLEM, record, lambda _p, _r: np.array([RouteChoice.SCREENED])
+    )
+    policy.tell([oracle.answer(action) for action in policy.ask(2)])
+    before = list(record.replay())
+    with pytest.raises(Refusal, match='return an explicit evaluator index'):
+        policy.ask(2)
     assert list(record.replay()) == before
 
 
