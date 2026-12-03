@@ -7,6 +7,8 @@ to the method's tolerance -- which neither stage reaches alone within the same b
 
 from __future__ import annotations
 
+from collections import deque
+
 import numpy as np
 import pytest
 from lab_commons.outcomes import Cell, Record, Status
@@ -91,3 +93,99 @@ def test_an_exploration_with_no_complete_design_is_refused_rather_than_refining_
     )
     with pytest.raises(Refusal, match='no complete design'):
         run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=50))
+
+
+class _Batches:
+    def __init__(self, batches) -> None:
+        self._batches = deque(batches)
+        self.told = []
+
+    def ask(self, capacity):
+        batch = self._batches.popleft()
+        assert len(batch) <= capacity
+        return batch
+
+    def tell(self, results):
+        self.told.append([row.action.identity.key for row in results])
+
+    @property
+    def done(self):
+        return not self._batches
+
+
+@pytest.mark.parametrize('distinct_exploration', [False, True])
+def test_memetic_stage_can_spend_its_cap_on_distinct_proposals(tmp_path, distinct_exploration):
+    oracle = _oracle()
+    first = Action.of(PROBLEM, oracle.capability, {'x': 0.0})
+    best = Action.of(PROBLEM, oracle.capability, {'x': DEEP})
+    explore = _Batches([[first, first], [first], [best]])
+    starts = []
+
+    def refine(_problem, _capability, start):
+        starts.append(start['x'])
+        return _Batches([])
+
+    solver = memetic(
+        PROBLEM,
+        oracle.capability,
+        explore=explore,
+        evaluations=2,
+        refine=refine,
+        polish=2,
+        distinct_exploration=distinct_exploration,
+    )
+    outcome = run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=5))
+    assert explore.told[0] == [first.identity.key, first.identity.key]
+    if distinct_exploration:
+        assert explore.told[1:] == [[first.identity.key], [best.identity.key]]
+        assert starts == [DEEP, 0.0]
+        assert outcome.ledger.evaluations == 2
+    else:
+        assert len(explore.told) == 1
+        assert starts == [0.0, 0.0]
+        assert outcome.ledger.evaluations == 1
+
+
+def test_distinct_exploration_stops_after_a_run_of_only_decided_repeats(tmp_path):
+    oracle = _oracle()
+    action = Action.of(PROBLEM, oracle.capability, {'x': 0.0})
+    explore = _Batches([[action]] * 8)
+    solver = memetic(
+        PROBLEM,
+        oracle.capability,
+        explore=explore,
+        evaluations=2,
+        refine=lambda _p, _c, _start: _Batches([]),
+        distinct_exploration=True,
+    )
+    outcome = run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=5))
+    assert len(explore.told) == 3
+    assert outcome.ledger.evaluations == 1
+    assert solver.done
+
+
+def test_a_retryable_result_is_not_a_decided_repeat(tmp_path):
+    capability = Capability(outputs=('f',))
+    first = Action.of(PROBLEM, capability, {'x': 0.0})
+    best = Action.of(PROBLEM, capability, {'x': DEEP})
+    explore = _Batches([[first], [first], [first], [best]])
+    evaluated = []
+
+    def evaluate(action):
+        evaluated.append(action.identity.key)
+        if len(evaluated) <= 2:
+            return Result(action, Cell(Status.TIMEOUT))
+        return {'f': _f(float(action.design['x']))}
+
+    solver = memetic(
+        PROBLEM,
+        capability,
+        explore=explore,
+        evaluations=2,
+        refine=lambda _p, _c, _start: _Batches([]),
+        distinct_exploration=True,
+    )
+    oracle = from_function(evaluate, capability)
+    outcome = run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=5))
+    assert evaluated == [first.identity.key, first.identity.key, first.identity.key, best.identity.key]
+    assert outcome.ledger.evaluations == 4
