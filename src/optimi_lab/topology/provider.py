@@ -86,7 +86,14 @@ class TopologyPoint:
 class TopologyProblem:
     """*provider* seen through *chain*; see the module docstring."""
 
-    def __init__(self, provider: PhysicsProvider, chain: DesignChain, *, ks_rho: float = 40.0) -> None:
+    def __init__(
+        self,
+        provider: PhysicsProvider,
+        chain: DesignChain,
+        *,
+        ks_rho: float = 40.0,
+        objective_scale: float | None = None,
+    ) -> None:
         if chain.domain is not provider.domain:
             refuse("the chain's filter is built on another domain than the provider's")
         objectives = [r for r in provider.responses if r.role == Role.OBJECTIVE]
@@ -98,7 +105,12 @@ class TopologyProblem:
                 refuse(f'constraint {r.name!r} needs a bound (upper, lower or both)')
         self.provider, self.chain, self.ks_rho = provider, chain, float(ks_rho)
         self.objective = objectives[0]
-        self._scale: float | None = None
+        self._scale = objective_scale
+
+    @property
+    def objective_scale(self) -> float | None:
+        """The fixed objective normalization, first set by evaluation unless restored."""
+        return self._scale
 
     def _realizations(self, response: ProviderResponse) -> range:
         return range(len(self.chain.etas)) if response.robust else range(self.chain.nominal, self.chain.nominal + 1)

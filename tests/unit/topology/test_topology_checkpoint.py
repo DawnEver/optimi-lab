@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from lab_commons.outcomes import Event, Identity, Record
 
 from optimi_lab.core import Refusal
 from optimi_lab.topology import (
@@ -118,4 +120,29 @@ def test_checkpoint_refuses_a_different_problem_before_any_physics(change: str) 
             case='other-case' if change == 'case' else CASE,
             move=0.1 if change == 'move' else 0.2,
         )
+    assert not consumer.evaluated
+
+
+def test_a_completed_checkpoint_in_the_generic_record_needs_no_new_evaluation(tmp_path: Path) -> None:
+    store = Record(tmp_path / 'case.jsonl')
+
+    def save(state: dict[str, Any]) -> None:
+        store.append(Event('topology_checkpoint', Identity.of_value(state).key, data=state))
+
+    expected = _run(Toy(), 'mma', checkpoint=save)
+    saved = list(Record(tmp_path / 'case.jsonl').replay())[-1].data
+    consumer = Toy()
+    actual = _run(consumer, 'mma', resume=saved)
+    assert not consumer.evaluated
+    assert actual.history == expected.history
+    np.testing.assert_array_equal(actual.design, expected.design)
+    np.testing.assert_array_equal(actual.physical, expected.physical)
+
+
+def test_corrupted_mma_iteration_is_refused_before_any_physics() -> None:
+    saved = _interrupted(Toy(), 'mma', boundary=False)
+    saved['mma']['iteration'] = 100
+    consumer = Toy()
+    with pytest.raises(Refusal, match='MMA iteration'):
+        _run(consumer, 'mma', resume=saved)
     assert not consumer.evaluated

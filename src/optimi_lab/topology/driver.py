@@ -22,14 +22,17 @@ exception is its ``__cause__``. A bare ``Singular matrix`` after two hours names
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 from numerics_lab.linear import LinearSolveError
 
 from optimi_lab.core.errors import coerce_enum, refuse
-from optimi_lab.solver.moving_asymptotes import mma
+from optimi_lab.solver.moving_asymptotes import MMAState, mma
+from optimi_lab.topology.checkpoint import CheckpointContext, ContinuationState, Iteration
 from optimi_lab.topology.density import ROBUST_ETAS, DensityFilter, DesignChain, HelmholtzFilter
 from optimi_lab.topology.provider import PhysicsProvider, TopologyPoint, TopologyProblem
 
@@ -71,18 +74,6 @@ class Continuation:
 
 #: Five doublings of beta from 1, 40 evaluations each.
 DEFAULT_CONTINUATION = Continuation()
-
-
-@dataclass(frozen=True, slots=True)
-class Iteration:
-    """One evaluation of the run; see the module docstring."""
-
-    stage: int
-    beta: float
-    objective: float
-    constraints: tuple[float, ...]
-    change: float
-    grayness: float
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -152,22 +143,70 @@ def topology_optimize(
     max_iter: int | None = None,
     ks_rho: float = 40.0,
     move: float = 0.2,
+    case_identity: str | None = None,
+    checkpoint: Callable[[dict[str, Any]], None] | None = None,
+    resume: Mapping[str, Any] | None = None,
 ) -> TopologyResult:
     """Minimize *provider*'s objective under its constraints over density, through *density_filter*.
 
     *robust* projects at every threshold of *etas* (else at the middle one only); *x0* defaults to the
     uniform design at 0.5; *move* caps each step's change of a design variable.
+
+    *checkpoint* receives plain data after accepted points and at continuation boundaries for the caller
+    to persist. *resume* takes that data back without repeating an accepted evaluation; it and a warm-start
+    *x0* are mutually exclusive. Both require the caller's *case_identity*, identifying the unchanged physics
+    and its inputs. The driver checks all settings, ordered cells and the filter before evaluating.
     """
     optimizer = coerce_enum(Optimizer, optimizer, 'the topology optimizer')
+    if resume is not None and x0 is not None:
+        refuse('use a topology checkpoint or an x0 warm start, not both')
     chain = DesignChain(density_filter, etas=etas if robust else (etas[len(etas) // 2],))
-    problem = TopologyProblem(provider, chain, ks_rho=ks_rho)
     n = provider.domain.n_design
-    design = np.full(n, 0.5) if x0 is None else np.clip(np.asarray(x0, dtype=float), 0.0, 1.0)
     budget = max_iter if max_iter is not None else len(continuation.betas) * continuation.iterations
-    history: list[Iteration] = []
-    for stage, beta in enumerate(continuation.betas):
+    context = None
+    restored = None
+    if checkpoint is not None or resume is not None:
+        context = CheckpointContext.of(
+            case_identity,
+            density_filter,
+            {
+                'optimizer': optimizer.value,
+                'betas': [float(beta) for beta in continuation.betas],
+                'iterations': continuation.iterations,
+                'tol': float(continuation.tol),
+                'budget': budget,
+                'robust': robust,
+                'etas': [float(eta) for eta in etas],
+                'ks_rho': float(ks_rho),
+                'move': float(move),
+                'responses': [asdict(response) for response in provider.responses],
+            },
+        )
+        if resume is not None:
+            restored = context.restore(resume)
+    initial = np.full(n, 0.5) if x0 is None else np.clip(np.asarray(x0, dtype=float), 0.0, 1.0)
+    first = 0 if restored is None else restored.stage
+    design = initial if restored is None else restored.design
+    accepted = design if restored is None else restored.accepted
+    history = [] if restored is None else list(restored.history)
+    problem = TopologyProblem(
+        provider, chain, ks_rho=ks_rho, objective_scale=None if restored is None else restored.scale
+    )
+    stages = len(continuation.betas)
+    if history:
+        chain.beta = history[-1].beta
+
+    def publish(stage: int, upcoming: np.ndarray, last: np.ndarray, state: MMAState | None = None) -> None:
+        if checkpoint is not None and context is not None:
+            scale = problem.objective_scale
+            assert scale is not None
+            checkpoint(context.record(ContinuationState(stage, upcoming, last, scale, tuple(history), state)))
+
+    for stage in range(first, stages):
+        beta = continuation.betas[stage]
         chain.beta = float(beta)
-        previous = [design]
+        already_evaluated = sum(it.stage == stage for it in history)
+        previous = [accepted if already_evaluated else design]
         last: list[TopologyPoint] = []
 
         def evaluate(z: np.ndarray, stage=stage, beta=beta, previous=previous, last=last):
@@ -187,12 +226,18 @@ def topology_optimize(
                 raise _Settled(z.copy(), finished=len(history) >= budget)
             return evaluation.linearization
 
+        def accepted_mma(state: MMAState, stage: int = stage) -> None:
+            publish(stage, state.point.x, state.point.x, state)
+
+        finished = False
         try:
             if optimizer is Optimizer.OC:
                 z = design
-                for _ in range(continuation.iterations):
+                for iteration in range(already_evaluated, continuation.iterations):
                     evaluate(z)
                     z = _oc_step(last[0], move)
+                    if iteration + 1 < continuation.iterations:
+                        publish(stage, z, previous[0])
                 design = z
             else:
                 solution = mma(
@@ -203,13 +248,18 @@ def topology_optimize(
                     conservative=optimizer is Optimizer.GCMMA,
                     max_iterations=continuation.iterations,
                     move=move,
+                    resume=restored.mma if restored is not None and stage == first else None,
+                    checkpoint=accepted_mma if checkpoint is not None else None,
                 )
                 design = solution.x
         except _Settled as settled:
             design = settled.design
-            if settled.finished:
-                break
+            finished = settled.finished
         except NUMERICAL_FAILURES as exc:  # not inside an evaluation: the optimizer's own step after the last one
             where = f'the {optimizer.value} optimizer step'
             raise TopologyFailure(where, evaluation=len(history), stage=stage, beta=beta, cause=exc) from exc
+        accepted = previous[0]
+        publish(stages if finished else stage + 1, design, accepted)
+        if finished:
+            break
     return TopologyResult(design, chain.forward(design), tuple(history))
