@@ -18,6 +18,7 @@ takes as ``initial=``: its constrained Pareto ranking, crowding broken, best fir
 same record a re-asked design is answered from that record rather than evaluated again.
 """
 
+import operator
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 import numpy as np
@@ -201,8 +202,17 @@ def memetic(
     """
     if polish < 1:
         refuse(f'polish must be at least 1, got {polish!r}')
-    if repeat_limit is not None and (not distinct_exploration or repeat_limit < 1):
-        refuse('repeat_limit must be positive and requires distinct_exploration')
+    if repeat_limit is not None:
+        if isinstance(repeat_limit, (bool, np.bool_)):
+            refuse('repeat_limit must be a positive integer')
+        try:
+            repeat_limit = operator.index(repeat_limit)
+        except TypeError:
+            refuse('repeat_limit must be a positive integer')
+        if repeat_limit < 1:
+            refuse('repeat_limit must be a positive integer')
+        if not distinct_exploration:
+            refuse('repeat_limit requires distinct_exploration')
     head = _Capped(explore, evaluations, distinct=distinct_exploration, repeat_limit=repeat_limit)
 
     def stages() -> Iterator[Solver]:

@@ -166,6 +166,21 @@ def test_distinct_exploration_cuts_off_decided_repeats_only_when_requested(tmp_p
     assert solver.done
 
 
+@pytest.mark.parametrize('limit', [True, np.bool_(True), 1.5, float('nan'), 0])
+def test_repeat_cutoff_refuses_values_that_are_not_positive_counts(limit):
+    oracle = _oracle()
+    with pytest.raises(Refusal, match='repeat_limit must be a positive integer'):
+        memetic(
+            PROBLEM,
+            oracle.capability,
+            explore=_Batches([]),
+            evaluations=2,
+            refine=lambda _p, _c, _start: _Batches([]),
+            distinct_exploration=True,
+            repeat_limit=limit,
+        )
+
+
 @pytest.mark.parametrize(
     ('distinct', 'other_score', 'expected_starts'),
     [(False, -3.0, [DEEP, DEEP]), (True, -3.0, [DEEP, 0.0]), (True, -4.5, [DEEP, 0.0])],
