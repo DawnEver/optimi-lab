@@ -291,3 +291,35 @@ def test_a_retryable_result_is_not_a_decided_repeat(tmp_path):
     outcome = run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=5))
     assert evaluated == [first.identity.key, first.identity.key, first.identity.key, best.identity.key]
     assert outcome.ledger.evaluations == 4
+
+
+@pytest.mark.parametrize('polish', [2, 3])
+def test_distinct_starts_keep_the_same_crowding_prefix_when_polishing_the_full_front(tmp_path, polish):
+    problem = Problem(SPACE, (Objective('f'), Objective('g')))
+    capability = Capability(outputs=('f', 'g'))
+    values = {0.0: (2.0, 2.0), -1.0: (0.0, 4.0), 1.0: (4.0, 0.0)}
+    actions = [Action.of(problem, capability, {'x': x}) for x in values]
+    starts = []
+
+    def refine(_problem, _capability, start):
+        starts.append(start['x'])
+        return _Batches([])
+
+    def evaluate(action):
+        f, g = values[action.design['x']]
+        return {'f': f, 'g': g}
+
+    solver = memetic(
+        problem,
+        capability,
+        explore=_Batches([actions]),
+        evaluations=len(actions),
+        polish=polish,
+        refine=refine,
+        distinct_exploration=True,
+    )
+    result = run(
+        problem, from_function(evaluate, capability), solver, Record(tmp_path / 'prefix.jsonl'), Budget(evaluations=5)
+    )
+    assert result.ledger.evaluations == len(actions)
+    assert starts == [-1.0, 1.0, 0.0][:polish]

@@ -188,8 +188,9 @@ def memetic(
 
     With *distinct_exploration*, count action identities rather than asks and refine each canonical design at
     most once. Rank the complete observations by constrained Pareto front and crowding before taking the
-    first observation per design. Replicates remain distinct evaluations but not distinct starts. Repeated results
-    are still told in place by the run's existing cache. A stage yields to refinement after more consecutive
+    first observation per design, so changing *polish* cannot reorder the shared prefix. Replicates remain distinct
+    evaluations but not distinct starts. The run's existing cache still tells repeated results in place.
+    A stage yields to refinement after more consecutive
     decided repeats than it has decided identities, even before spending its cap.
 
     Raises:
@@ -226,9 +227,6 @@ def _distinct_start_rows(
 ) -> np.ndarray:
     """Filter the global ranking without re-ranking the surviving representatives."""
     designs = [problem.identify(result.action.design).key for result in complete]
-    unique = len(set(designs))
-    if len(designs) == unique:
-        return crowding_select(values, min(count, unique), violation=violation)
     chosen: dict[str, int] = {}
     for front in constrained_non_dominated_sorting(values, violation, only_first_front=False):
         for index in front[np.argsort(-crowding_distance(values[front]), kind='stable')]:
