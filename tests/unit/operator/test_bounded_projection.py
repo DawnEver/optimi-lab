@@ -111,6 +111,23 @@ def test_nearby_incompatible_targets_do_not_skip_the_band_objective() -> None:
     assert answer.x[0] == pytest.approx(0.400002, abs=1e-10)
 
 
+def test_real_phase_one_midpoint_is_not_an_original_band_witness() -> None:
+    # Best possible residual is 1e-6, below Phase I's sqrt(atol) but not below atol.
+    with pytest.raises(Refusal, match='original residual bands.*residual.*atol=1e-10'):
+        operator.bounded_projection(
+            np.eye(1),
+            np.array([1.0]),
+            rows=np.ones((2, 1)),
+            rhs=np.array([0.5, 0.500002]),
+            tolerance=np.zeros(2),
+            lower=np.zeros(1),
+            upper=np.ones(1),
+            soft_a_in=np.ones((1, 1)),
+            soft_b_in=np.zeros(1),
+            soft_weights=np.ones(1),
+        )
+
+
 @pytest.mark.parametrize('slack', [-0.25, 0.25])
 def test_soft_lift_refuses_an_allegedly_optimal_slack_that_prices_a_satisfied_row(
     monkeypatch: pytest.MonkeyPatch, slack: float
