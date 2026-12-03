@@ -156,6 +156,25 @@ class TwoLeg(Toy):
         return action if index == 0 else Action.of(PROBLEM, self.fine, dict(action.design))
 
 
+def test_one_routed_identity_answers_each_distinct_original_proposal(tmp_path: Path) -> None:
+    oracle = TwoLeg()
+    coarse = _action(0.5, 0.6)
+    fine = oracle.routed(coarse, 1)
+    assert fine.identity != coarse.identity
+    inner = Scripted([[_action(0.1, 0.2)], [coarse, fine, coarse]])
+    policy = RoutingPolicy(
+        inner, oracle, PROBLEM, Record(tmp_path / 'aliases.jsonl'), lambda _p, _r: np.ones(2, dtype=int)
+    )
+    policy.tell([oracle.answer(a) for a in policy.ask(3)])
+    assigned = policy.ask(3)
+    assert {a.identity.key for a in assigned} == {fine.identity.key}
+    answer = oracle.answer(assigned[0])
+    policy.tell([answer])  # The run deduplicates by the effective Action identity.
+    assert [result.action for result in inner.told[-1]] == [coarse, fine, coarse]
+    assert all(result.cell == answer.cell for result in inner.told[-1])
+    assert [result.action for result in policy.results()[1:]] == [fine, fine]
+
+
 def test_a_design_decided_at_another_fidelity_is_reused_when_screened_and_listed_once(tmp_path: Path) -> None:
     design = _action(0.5, 0.6)
     inner = Scripted([[_action(0.1, 0.2)], [design], [design]])

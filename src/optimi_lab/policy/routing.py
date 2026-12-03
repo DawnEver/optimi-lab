@@ -81,7 +81,8 @@ class RoutingPolicy:
     ) -> None:
         self.solver, self.oracle, self.problem, self.record, self.router = solver, oracle, problem, record, router
         self.order: tuple[Action, ...] = ()
-        self.original: dict[str, Action] = {}
+        # A routed identity can answer several original proposals (e.g. two fidelities mapped to one leg).
+        self.originals: dict[str, dict[str, Action]] = {}
         self.screened: dict[str, Result] = {}
         self.batch_ends: list[int] = []
         # Only answers ALREADY TOLD, never the archive's later generations; references, not a store.
@@ -104,7 +105,7 @@ class RoutingPolicy:
         self.order = tuple(self.solver.ask(capacity))
         if any(not isinstance(action, Action) for action in self.order):
             refuse('ask(capacity) must return Actions, not an untyped coordinate array')
-        self.original, self.screened = {}, {}
+        self.originals, self.screened = {}, {}
         if not self.order:
             return []
         archive = Archive(self.problem, self.record)
@@ -131,7 +132,7 @@ class RoutingPolicy:
                 known = self.observed.get(action.identity.key)
                 if known is not None and known.cell.status.decided:
                     selected.append(action)
-                    self.original[action.identity.key] = action
+                    self.originals.setdefault(action.identity.key, {})[action.identity.key] = action
                     continue
                 result = self.oracle.screened(action)
                 archive.submit(action)
@@ -144,7 +145,7 @@ class RoutingPolicy:
                 routed_action = action if self.router is None else self.oracle.routed(action, index)
                 selected.append(routed_action)
                 archive.submit(routed_action)
-                self.original[routed_action.identity.key] = action
+                self.originals.setdefault(routed_action.identity.key, {})[action.identity.key] = action
         if not selected:
             self.tell(())
         return selected
@@ -153,9 +154,9 @@ class RoutingPolicy:
         answers = dict(self.screened)
         observed = dict(self.screened)
         for result in results:
-            original = self.original[result.action.identity.key]
-            answers[original.identity.key] = Result.from_extras(original, result.cell, result.extras())
-            observed[original.identity.key] = result
+            for key, original in self.originals[result.action.identity.key].items():
+                answers[key] = Result.from_extras(original, result.cell, result.extras())
+                observed[key] = result
         for action in self.order:
             # Keyed by the ORIGINAL identity, the one `_ask_batch` looks up; the value keeps the routed result.
             self.observed[action.identity.key] = observed[action.identity.key]
