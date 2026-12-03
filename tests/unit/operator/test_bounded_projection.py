@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from optimi_lab import operator
+from optimi_lab.core import Refusal
 
 
 def test_a_bound_forces_original_bands_without_changing_the_objective() -> None:
@@ -68,3 +69,87 @@ def test_affine_halfspace_stays_hard_when_targets_relax(slope: float, expected: 
     else:
         assert answer.feasible
         assert answer.x[0] == pytest.approx(expected)
+
+
+def test_a_bar_qualified_step_retains_the_analytic_soft_hinge_tradeoff() -> None:
+    # Predecessor EU-140: 2*x_scale lies outside the box as an exact target, but inside the original bar.
+    x_scale = 2.0**-80
+    bar = 1e-10
+    answer = operator.bounded_projection(
+        np.eye(2),
+        np.array([-1.0, 0.0]),
+        rows=np.array([[x_scale, 0.0]]),
+        rhs=np.array([2 * x_scale]),
+        tolerance=np.array([bar]),
+        lower=np.array([-1.0, -1.0]),
+        upper=np.array([1.0, 1.0]),
+        soft_a_in=np.array([[1.0, 0.0]]),
+        soft_b_in=np.zeros(1),
+        soft_weights=np.array([1000.0]),
+    )
+    assert answer.feasible
+    # On x > 0 the derivative is x - 1 + 1000*x. The optimum must not be 0 (a hard row) or 1 (no pricing).
+    np.testing.assert_allclose(answer.x, [1.0 / 1001.0, 0.0], atol=1e-12, rtol=0.0)
+    assert abs(x_scale * answer.x[0] - 2 * x_scale) <= bar
+    assert answer.multipliers_in.shape == (6,)
+
+
+@pytest.mark.parametrize(('hard_upper', 'expected'), [(0.6, 0.6), (0.4, None)])
+def test_a_soft_hinge_cannot_buy_a_hard_halfspace_when_exact_targets_are_infeasible(
+    hard_upper: float, expected: float | None
+) -> None:
+    # The target bands intersect at [0.5, 1]. Without the hard row, the hinge-priced optimum is 7.5/11 > 0.6.
+    answer = operator.bounded_projection(
+        np.eye(1),
+        np.array([-2.0]),
+        rows=np.ones((2, 1)),
+        rhs=np.array([0.0, 1.5]),
+        tolerance=np.ones(2),
+        lower=np.array([-2.0]),
+        upper=np.array([2.0]),
+        a_in=np.ones((1, 1)),
+        b_in=np.array([hard_upper]),
+        soft_a_in=np.ones((1, 1)),
+        soft_b_in=np.array([0.55]),
+        soft_weights=np.array([10.0]),
+    )
+    if expected is None:
+        assert not answer.feasible
+    else:
+        assert answer.feasible
+        assert answer.x[0] == pytest.approx(expected, abs=1e-10)
+        assert answer.multipliers_in.shape == (7,)
+        assert answer.multipliers_in[2] > 0.0  # the original hard row still has its multiplier
+
+
+def test_satisfied_and_zero_weight_soft_rows_do_not_price_the_step() -> None:
+    answer = operator.bounded_projection(
+        np.eye(1),
+        np.array([0.75]),
+        rows=np.empty((0, 1)),
+        rhs=np.empty(0),
+        tolerance=np.empty(0),
+        lower=np.array([-1.0]),
+        upper=np.array([1.0]),
+        soft_a_in=np.array([[1.0], [-1.0]]),
+        soft_b_in=np.zeros(2),
+        soft_weights=np.array([1000.0, 0.0]),
+    )
+    assert answer.feasible
+    assert answer.x[0] == pytest.approx(-0.75, abs=1e-10)
+
+
+def test_a_negative_soft_weight_is_refused_by_name() -> None:
+    with pytest.raises(Refusal, match='soft weights must be finite and nonnegative'):
+        operator.bounded_projection(
+            np.eye(1),
+            np.zeros(1),
+            rows=np.empty((0, 1)),
+            rhs=np.empty(0),
+            tolerance=np.empty(0),
+            lower=np.array([-1.0]),
+            upper=np.array([1.0]),
+            soft_a_in=np.ones((1, 1)),
+            soft_b_in=np.zeros(1),
+            soft_weights=np.array([-1.0]),
+        )
