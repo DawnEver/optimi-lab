@@ -19,7 +19,7 @@ asks the provider once per realization it needs, and assembles the
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -32,7 +32,7 @@ from optimi_lab.topology.density import DesignChain, grayness
 from optimi_lab.topology.domain import DesignDomain
 from optimi_lab.topology.interpolation import ks
 
-__all__ = ['PhysicsProvider', 'ProviderResponse', 'Role', 'TopologyPoint', 'TopologyProblem']
+__all__ = ['PhysicsProvider', 'ProviderResponse', 'Role', 'TopologyPoint', 'TopologyProblem', 'constraint_rows']
 
 
 class Role(StrEnum):
@@ -57,6 +57,24 @@ class ProviderResponse:
     scale: float | None = None
     robust: bool = True
     lower: float | None = None
+
+
+def _realizations(chain: DesignChain, response: ProviderResponse) -> range:
+    return range(len(chain.etas)) if response.robust else range(chain.nominal, chain.nominal + 1)
+
+
+def constraint_rows(
+    responses: tuple[ProviderResponse, ...], chain: DesignChain
+) -> Iterator[tuple[str, int, float, float]]:
+    """Yield ordered (response name, realization, limit, signed scale) rows without evaluating physics."""
+    for response in responses:
+        if response.role != Role.CONSTRAINT:
+            continue
+        for limit, sign in ((response.bound, 1.0), (response.lower, -1.0)):
+            if limit is not None:
+                scale = (response.scale or abs(limit) or 1.0) * sign
+                for k in _realizations(chain, response):
+                    yield response.name, k, limit, scale
 
 
 class PhysicsProvider(Protocol):
@@ -113,7 +131,7 @@ class TopologyProblem:
         return self._scale
 
     def _realizations(self, response: ProviderResponse) -> range:
-        return range(len(self.chain.etas)) if response.robust else range(self.chain.nominal, self.chain.nominal + 1)
+        return _realizations(self.chain, response)
 
     def evaluate(self, design: np.ndarray) -> TopologyPoint:
         """The :class:`TopologyPoint` at design variables *design*."""
@@ -147,14 +165,9 @@ class TopologyProblem:
             per[k] = w * slope
         df = self.chain.pull_back(per) / self._scale
         c, dc = [], []
-        for r in self.constraints:
-            # (limit, sign): the row is sign * (value - limit) / scale <= 0.
-            sides = [(limit, sign) for limit, sign in ((r.bound, 1.0), (r.lower, -1.0)) if limit is not None]
-            for limit, sign in sides:
-                scale = (r.scale or abs(limit) or 1.0) * sign
-                for k in self._realizations(r):
-                    value, slope = read(k, r.name)
-                    c.append((value - limit) / scale)
-                    dc.append(pull(k, slope) / scale)
+        for name, k, limit, scale in constraint_rows(self.constraints, self.chain):
+            value, slope = read(k, name)
+            c.append((value - limit) / scale)
+            dc.append(pull(k, slope) / scale)
         point = Linearization(design, [scaled], df[None, :], c=c, dc=np.array(dc).reshape(len(c), len(design)))
         return TopologyPoint(point, raw, tuple(c), physical)

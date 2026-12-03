@@ -35,7 +35,7 @@ from optimi_lab.core.errors import coerce_enum, refuse
 from optimi_lab.solver.moving_asymptotes import MMAState, mma
 from optimi_lab.topology.checkpoint import CheckpointContext, ContinuationState, Iteration
 from optimi_lab.topology.density import ROBUST_ETAS, DensityFilter, DesignChain, HelmholtzFilter
-from optimi_lab.topology.provider import PhysicsProvider, TopologyPoint, TopologyProblem
+from optimi_lab.topology.provider import PhysicsProvider, TopologyPoint, TopologyProblem, constraint_rows
 
 __all__ = [
     'DEFAULT_CONTINUATION',
@@ -187,7 +187,8 @@ def topology_optimize(
             },
         )
         if resume is not None:
-            restored = context.restore(resume)
+            row_count = sum(1 for _ in constraint_rows(provider.responses, chain))
+            restored = context.restore(resume, constraint_count=row_count)
     initial = np.full(n, 0.5) if x0 is None else np.clip(np.asarray(x0, dtype=float), 0.0, 1.0)
     first = 0 if restored is None else restored.stage
     design = initial if restored is None else restored.design

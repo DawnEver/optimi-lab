@@ -169,6 +169,24 @@ def test_terminal_checkpoint_refuses_impossible_design_change(change: float) -> 
     assert not consumer.evaluated
 
 
+@pytest.mark.parametrize('robust', [False, True])
+def test_terminal_checkpoint_history_matches_the_declared_constraint_rows(robust: bool) -> None:
+    producer, consumer = Toy(), Toy()
+    for toy in (producer, consumer):
+        toy.responses = (
+            ProviderResponse('cost', Role.OBJECTIVE),
+            ProviderResponse('volume', Role.CONSTRAINT, bound=0.5, lower=0.2),
+        )
+    snapshots: list[dict[str, Any]] = []
+    _run(producer, 'mma', robust=robust, checkpoint=snapshots.append)
+    saved = snapshots[-1]
+    assert len(saved['history'][0]['constraints']) == (6 if robust else 2)
+    saved['history'][0]['constraints'] = saved['history'][0]['constraints'][:-1]
+    with pytest.raises(Refusal, match='history.*constraint rows'):
+        _run(consumer, 'mma', robust=robust, resume=saved)
+    assert not consumer.evaluated
+
+
 def test_corrupted_mma_iteration_is_refused_before_any_physics() -> None:
     saved = _interrupted(Toy(), 'mma', boundary=False)
     saved['mma']['iteration'] = 100

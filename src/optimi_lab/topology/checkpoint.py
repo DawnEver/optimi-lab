@@ -109,7 +109,7 @@ class CheckpointContext:
             'mma': None if state.mma is None else _mma_record(state.mma),
         }
 
-    def restore(self, data: Mapping[str, Any]) -> ContinuationState:
+    def restore(self, data: Mapping[str, Any], *, constraint_count: int) -> ContinuationState:
         """Refuse a different case, cells, configuration or malformed state before any physics."""
         if data.get('format') != _FORMAT:
             refuse(f'incompatible topology checkpoint format; need {_FORMAT}')
@@ -128,11 +128,11 @@ class CheckpointContext:
         if differing:
             refuse(f'topology checkpoint settings differ: {", ".join(differing)}')
         try:
-            return self._state(data)
+            return self._state(data, constraint_count)
         except (KeyError, TypeError, ValueError) as error:
             refuse(f'invalid topology checkpoint state: {error}')
 
-    def _state(self, data: Mapping[str, Any]) -> ContinuationState:
+    def _state(self, data: Mapping[str, Any], constraint_count: int) -> ContinuationState:
         betas, budget = self.settings['betas'], self.settings['budget']
         stage = data['stage']
         scale = float(data['scale'])
@@ -142,7 +142,7 @@ class CheckpointContext:
             refuse('objective scale must be positive and finite')
         design = _design(data['design'], self.n_design)
         accepted = _design(data['accepted'], self.n_design)
-        history = _history(data['history'], betas)
+        history = _history(data['history'], betas, constraint_count)
         if len(history) > budget:
             refuse('evaluation history exceeds the declared evaluation budget')
         last = history[-1].stage
@@ -174,13 +174,17 @@ class CheckpointContext:
         return ContinuationState(stage, design, accepted, scale, history, mma)
 
 
-def _history(rows: list[Mapping[str, Any]], betas: list[float]) -> tuple[Iteration, ...]:
+def _history(rows: list[Mapping[str, Any]], betas: list[float], constraint_count: int) -> tuple[Iteration, ...]:
     history: list[Iteration] = []
     previous = 0
     for row in rows:
         stage = row['stage']
         beta, objective, change, grayness = (float(row[name]) for name in ('beta', 'objective', 'change', 'grayness'))
         constraints = tuple(float(value) for value in row['constraints'])
+        if len(constraints) != constraint_count:
+            refuse(
+                f'evaluation history row {len(history)} has {len(constraints)} constraint rows; need {constraint_count}'
+            )
         if (
             type(stage) is not int
             or not 0 <= stage < len(betas)
