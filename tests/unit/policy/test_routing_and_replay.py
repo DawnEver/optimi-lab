@@ -139,7 +139,7 @@ def test_the_router_sees_observed_told_order_and_a_screened_action_is_never_disp
     asked = policy.ask(10)
     np.testing.assert_allclose(calls[0][0], [[0.5, 0.6], [0.7, 0.8]])
     assert calls[0][1] == pytest.approx((0.3, 0.7))
-    assert [a.identity.key for a in asked] == [second[0].identity.key, second[0].identity.key]
+    assert [a.identity.key for a in asked] == [second[0].identity.key]
     policy.tell([toy.answer(asked[0])])
     told = inner.told[-1]
     assert [r.cell.status for r in told] == [Status.OK, Status.SCREENED, Status.OK]
@@ -168,13 +168,33 @@ def test_one_routed_identity_answers_each_distinct_original_proposal(tmp_path: P
     )
     policy.tell([oracle.answer(a) for a in policy.ask(3)])
     assigned = policy.ask(3)
-    assert {a.identity.key for a in assigned} == {fine.identity.key}
+    assert [a.identity.key for a in assigned] == [fine.identity.key]
     answer = oracle.answer(assigned[0])
-    policy.tell([answer])  # The run deduplicates by the effective Action identity.
+    policy.tell([answer])
     assert [result.action for result in inner.told[-1]] == [coarse, fine, coarse]
     assert all(result.cell == answer.cell for result in inner.told[-1])
     assert [result.action for result in policy.results()[1:]] == [fine]
     assert policy.batch_ends == [1, 2]
+
+
+def test_a_bad_result_batch_is_refused_before_any_answer_is_told(tmp_path: Path) -> None:
+    asked = _action(0.1, 0.2)
+    inner = Scripted([[asked]])
+    oracle = Toy()
+    policy = RoutingPolicy(inner, oracle, PROBLEM, Record(tmp_path / 'r.jsonl'), None)
+    assert policy.ask(1) == [asked]
+    valid = oracle.answer(asked)
+    for answers, reason in [
+        ([oracle.answer(_action(0.3, 0.4))], 'unrequested'),
+        ([valid, valid], 'repeated'),
+        ([], 'missing'),
+    ]:
+        with pytest.raises(Refusal, match=reason):
+            policy.tell(answers)
+        assert not inner.told
+        assert not policy.results()
+    policy.tell([valid])
+    assert [result.action for result in inner.told[0]] == [asked]
 
 
 def test_a_design_decided_at_another_fidelity_is_reused_when_screened_and_listed_once(tmp_path: Path) -> None:

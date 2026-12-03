@@ -125,10 +125,9 @@ class RoutingPolicy:
             or np.any((choices < RouteChoice.SCREENED) | (choices >= self.oracle.evaluators))
         ):
             refuse('router must return one declared evaluator index or -1 (screened) per unique action')
-        by_identity = {action.identity.key: int(index) for action, index in zip(proposed, choices, strict=True)}
         selected = []
-        for action in self.order:
-            index = by_identity[action.identity.key]
+        for action, choice in zip(proposed, choices, strict=True):
+            index = int(choice)
             if index == RouteChoice.SCREENED:
                 known = self.observed.get(action.identity.key)
                 if known is not None and known.cell.status.decided:
@@ -144,9 +143,12 @@ class RoutingPolicy:
             else:
                 # No router: the solver chose the leg (its action's fidelity), or there is one leg.
                 routed_action = action if self.router is None else self.oracle.routed(action, index)
-                selected.append(routed_action)
-                archive.submit(routed_action)
-                self.originals.setdefault(routed_action.identity.key, set()).add(action.identity.key)
+                routed_key = routed_action.identity.key
+                if routed_key not in self.originals:
+                    selected.append(routed_action)
+                    archive.submit(routed_action)
+                    self.originals[routed_key] = set()
+                self.originals[routed_key].add(action.identity.key)
         if not selected:
             self.tell(())
         return selected
@@ -167,9 +169,18 @@ class RoutingPolicy:
 
     def tell(self, results: Sequence[Result]) -> None:
         observed = dict(self.ready)
+        answered: set[str] = set()
         for result in results:
-            for key in self.originals[result.action.identity.key]:
+            identity = result.action.identity.key
+            if identity not in self.originals:
+                refuse(f'tell returned unrequested action {identity}; answer only the actions returned by ask')
+            if identity in answered:
+                refuse(f'tell returned repeated action {identity}; answer each action returned by ask once')
+            answered.add(identity)
+            for key in self.originals[identity]:
                 observed[key] = result
+        if missing := self.originals.keys() - answered:
+            refuse(f'tell is missing actions {", ".join(sorted(missing))}; answer every action returned by ask')
         answers = []
         for action in self.order:
             # Keyed by the ORIGINAL identity, the one `_ask_batch` looks up; the value keeps the routed result.
