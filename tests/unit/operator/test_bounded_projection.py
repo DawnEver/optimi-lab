@@ -51,7 +51,7 @@ def test_failed_soft_lift_does_not_make_a_witnessed_exact_target_infeasible(
         return QPSolution(x0, np.empty(0), np.zeros(len(b_in)), False, 0)
 
     monkeypatch.setattr(projection, 'active_set_qp', failed_lift)
-    with pytest.raises(Refusal, match='soft.*feasible start.*rescale'):
+    with pytest.raises(Refusal, match='soft.*feasible start.*atol='):
         operator.bounded_projection(
             np.eye(1),
             np.ones(1),
@@ -266,6 +266,25 @@ def test_a_large_soft_slack_cannot_make_a_feasible_hard_target_infeasible() -> N
     )
     assert answer.feasible
     assert answer.x[0] == pytest.approx(0.75, abs=1e-10)
+
+
+def test_scaled_soft_row_keeps_a_nonbinary_analytic_optimum() -> None:
+    scale = 1e7
+    answer = operator.bounded_projection(
+        np.eye(1),
+        np.array([-1.0]),
+        rows=np.empty((0, 1)),
+        rhs=np.empty(0),
+        tolerance=np.empty(0),
+        lower=np.zeros(1),
+        upper=np.ones(1),
+        soft_a_in=np.array([[scale]]),
+        soft_b_in=np.zeros(1),
+        soft_weights=np.array([2.0 / scale**2]),
+    )
+    # With the hinge active the derivative is 3*x - 1, independently of the row units.
+    assert answer.feasible
+    assert answer.x[0] == pytest.approx(1.0 / 3.0, abs=1e-10)
 
 
 def test_a_negative_soft_weight_is_refused_by_name() -> None:

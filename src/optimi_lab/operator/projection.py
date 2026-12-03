@@ -56,13 +56,25 @@ def bounded_projection(
     lifted = None
     m = len(soft)
     if m:
-        h, g = np.asarray(h, dtype=float), np.asarray(g, dtype=float)
-        if h.shape != (n, n) or g.shape != (n,) or not np.isfinite(h).all() or not np.isfinite(g).all():
+        quadratic, linear = np.asarray(h, dtype=float), np.asarray(g, dtype=float)
+        if (
+            quadratic.shape != (n, n)
+            or linear.shape != (n,)
+            or not np.isfinite(quadratic).all()
+            or not np.isfinite(linear).all()
+        ):
             refuse('soft projection needs a finite quadratic matrix and linear vector matching the decision variables')
-        # s >= A*x - b; the strictly positive slack curvature selects s = max(A*x - b, 0).
-        h = np.pad(h, ((0, m), (0, m)))
-        h[n:, n:] = np.diag(prices)
-        g = np.pad(g, (0, m))
+        # Solve and check the slack in row-scaled units. The transformed prices preserve the original objective.
+        scale = np.maximum(np.max(np.abs(soft), axis=1, initial=0.0), np.abs(soft_limits))
+        scale[scale == 0.0] = 1.0
+        soft, soft_limits = soft / scale[:, None], soft_limits / scale
+        with np.errstate(over='ignore', under='ignore'):
+            prices = (prices * scale) * scale
+        if np.any(~np.isfinite(prices) | (prices <= 0.0)):
+            refuse('soft projection row-scaled prices are not representable; supply representable weighted residuals')
+        h_lift = np.pad(quadratic, ((0, m), (0, m)))
+        h_lift[n:, n:] = np.diag(prices)
+        g_lift = np.pad(linear, (0, m))
         lifted = np.vstack((np.pad(inequalities, ((0, 0), (0, m))), np.column_stack((soft, -np.eye(m)))))
 
     def qualified(x: np.ndarray, width: np.ndarray) -> bool:
@@ -89,8 +101,8 @@ def bounded_projection(
             start, spent = witness.x, witness.iterations
         slack = hinge(start)
         found = active_set_qp(
-            h,
-            g,
+            h_lift,
+            g_lift,
             a_in=lifted,
             b_in=np.concatenate((limits, soft_limits)),
             x0=np.concatenate((start, slack)),
@@ -98,13 +110,18 @@ def bounded_projection(
         )
         if not found.feasible:
             # A witnessed original system always admits the lift: s = max(A*x - b, 0).
-            refuse('the soft projection could not retain its feasible start; rescale the soft rows and weights')
+            refuse(f'the soft projection solver lost a feasible start at atol={atol:g}; inspect the lifted QP solve')
         x = found.x[:n]
         if not qualified(x, width):
-            refuse('soft projection lost its original target or bound witness; rescale rows and weights')
-        if not np.all(np.abs(hinge(x) - found.x[n:]) <= atol):
+            residual = np.max(inequalities @ x - limits, initial=0.0)
             refuse(
-                'soft hinge slack does not price only the violation; rescale the soft rows and their weights together'
+                f'soft projection lost its original witness (residual {residual:g}, atol={atol:g}); inspect the QP solve'
+            )
+        error = np.max(np.abs(hinge(x) - found.x[n:]), initial=0.0)
+        if not error <= atol:
+            refuse(
+                f'soft hinge slack does not price only the violation (scaled error {error:g}, atol={atol:g}); '
+                'inspect the lifted QP solve'
             )
         return QPSolution(
             x, found.multipliers_eq, found.multipliers_in[:original_rows], found.feasible, spent + found.iterations
