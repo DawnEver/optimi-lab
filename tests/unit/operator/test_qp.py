@@ -140,6 +140,7 @@ def test_d31_a_degenerate_vertex_settles_on_the_optimum(extra: np.ndarray) -> No
     found = active_set_qp(h, g, a_in=a_in, b_in=b_in, x0=np.zeros(4))
     assert found.feasible
     assert agrees(found.x, np.clip(_TARGET, 0.0, 1.0))
+    assert np.max(a_in @ found.x - b_in) <= 1e-10
     assert float(np.min(found.multipliers_in)) >= 0.0
     assert agrees(h @ found.x + g + a_in.T @ found.multipliers_in, np.zeros(4))
 

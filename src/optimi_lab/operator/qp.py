@@ -9,10 +9,10 @@ Multiplier signs: ``H x + g + A_eq^T y + A_in^T z = 0`` with ``z >= 0``.
   equality-constrained QP on the working set by the null-space method (see :func:`_null_space_step`); a blocking constraint
   is added, a constraint with a negative multiplier is dropped. A blocking row numerically dependent on
   the working rows (a degenerate vertex: a box bound and a parallel linearized floor active together)
-  is never added -- it is implied there to :data:`_DEPENDENT` relative precision, and adding it would
-  make the KKT system singular or its multipliers cycle between the parallel pair. An infeasible start is first moved to a feasible
+  is never added -- it is implied to the numerical rank tolerance, and adding it would make the KKT
+  system singular. Nearly parallel but distinct blockers remain eligible. An infeasible start is first moved to a feasible
   one by a phase-1 QP in ``(x, t)``. Its candidate must satisfy the original rows at the requested
-  residual tolerance before phase 2; ``feasible=False`` means phase 1 did not supply a witness,
+  residual tolerance before phase 2 and at return; ``feasible=False`` means no feasible witness was returned,
   not an infeasibility certificate.
 * :func:`bound_qp` is Bertsekas' projected Newton method: a Newton step on the variables not held at a
   bound (conjugate gradients, numerics-lab), searched along the projected arc by backtracking
@@ -36,9 +36,8 @@ __all__ = ['QPSolution', 'active_set_qp', 'bound_qp']
 
 #: Phase-1 proximal regularization. Its minimizer is only a candidate feasibility witness.
 _PHASE_ONE_CURVATURE = 1e-6
-#: A row whose component outside the working rows' span is below this fraction of its own norm is
-#: dependent on them: sqrt(machine epsilon), past which the KKT solve keeps under half its digits.
-_DEPENDENT = float(np.sqrt(np.finfo(float).eps))
+#: Relative roundoff floor for the numerical rank of the active-row span.
+_RANK_EPSILON = float(np.finfo(float).eps)
 #: The Armijo constant of the projected search.
 _ARMIJO = 1e-4
 
@@ -63,11 +62,12 @@ def _vector(b: np.ndarray | None, m: int) -> np.ndarray:
 
 
 def _dependent(row: np.ndarray, rows: np.ndarray) -> bool:
-    """Whether *row* lies in the span of *rows* to :data:`_DEPENDENT` of its own norm."""
+    """Whether *row* is indistinguishable from the span of *rows* at numerical rank precision."""
     if not rows.shape[0]:
         return False
     coefficients = np.linalg.lstsq(rows.T, row, rcond=None)[0]
-    return float(np.linalg.norm(row - rows.T @ coefficients)) <= _DEPENDENT * float(np.linalg.norm(row))
+    tolerance = _RANK_EPSILON * max(rows.shape) * float(np.linalg.norm(row))
+    return float(np.linalg.norm(row - rows.T @ coefficients)) <= tolerance
 
 
 def _null_space_step(h: np.ndarray, rows: np.ndarray, gradient: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -177,7 +177,8 @@ def active_set_qp(
     if not feasible(x):
         return QPSolution(x, np.zeros(a_eq.shape[0]), np.zeros(a_in.shape[0]), False, spent)
     x, y, z, iterations = _working_set(h, g, a_eq, a_in, b_in, x=x, tolerance=tolerance, max_iterations=limit)
-    return QPSolution(x, y, z, True, spent + iterations)
+    valid = feasible(x)
+    return QPSolution(x, y if valid else np.zeros_like(y), z if valid else np.zeros_like(z), valid, spent + iterations)
 
 
 def bound_qp(
