@@ -11,7 +11,7 @@ import pytest
 from scipy.optimize import minimize
 
 from optimi_lab.core.errors import Refusal
-from optimi_lab.operator import active_set_qp, bound_qp
+from optimi_lab.operator import active_set_qp, bound_qp, qp
 
 #: Agreement in the variables' own (dimensionless, unit-cube-like) scale.
 TOLERANCE = 1e-6
@@ -89,6 +89,22 @@ def test_phase_one_does_not_prefer_slack_to_reaching_a_far_feasible_bound() -> N
     found = active_set_qp(np.eye(1), np.zeros(1), a_in=np.array([[-1.0]]), b_in=np.array([-2e6]), x0=np.zeros(1))
     assert found.feasible
     np.testing.assert_array_equal(found.x, [2e6])
+
+
+def test_phase_one_recovers_a_boundary_one_float_below_the_feasible_side(monkeypatch: pytest.MonkeyPatch) -> None:
+    working_set = qp._working_set
+    bound = 2e6
+
+    def rounded(*args, **kwargs):
+        point, dual_eq, dual_in, iterations = working_set(*args, **kwargs)
+        if point.size == 2:  # Phase I includes the slack variable; phase II remains unmodified.
+            point[0] = np.nextafter(bound, -np.inf)
+        return point, dual_eq, dual_in, iterations
+
+    monkeypatch.setattr(qp, '_working_set', rounded)
+    found = active_set_qp(np.eye(1), np.zeros(1), a_in=np.array([[-1.0]]), b_in=np.array([-bound]))
+    assert found.feasible
+    np.testing.assert_array_equal(found.x, [bound])
 
 
 def test_d31_a_rank_deficient_equality_set_is_refused() -> None:
