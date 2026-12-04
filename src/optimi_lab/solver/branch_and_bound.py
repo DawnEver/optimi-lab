@@ -7,9 +7,11 @@
 * Tree: best-bound first (a heap on the parent's LP value), branching on the most fractional integer
   variable (``x_k <= floor`` / ``x_k >= ceil``); a node is pruned when infeasible or when its bound
   cannot beat the incumbent by more than the *gap* (relative to ``1 + |incumbent|``).
-* Report: ``bound`` is the smallest open-node bound -- the proven lower bound -- equal to the value
-  when the tree is closed. A node limit returns ``ITERATION_LIMIT`` with the incumbent (if any) and
-  that bound; no incumbent at all is ``INFEASIBLE`` only when the tree CLOSED.
+  An unbounded relaxation still needs an integer feasible point; fractional vertices keep branching
+  with an unbounded lower bound.
+* Report: ``bound`` includes open nodes and nodes pruned within the requested gap. It can be below
+  the incumbent even when the tree closes to tolerance. A node limit returns ``ITERATION_LIMIT``
+  with the incumbent (if any) and that bound; no incumbent at all is ``INFEASIBLE`` only when the tree closes.
 
 Integrality is judged at *integrality_tolerance* in each variable's own unit.
 """
@@ -60,8 +62,8 @@ def milp(
     integrality = np.asarray(integrality, dtype=bool).reshape(-1)
     if integrality.size != problem.width:
         refuse(f'integrality has {integrality.size} entr(ies) for {problem.width} variable(s)')
-    lo = np.where(integrality, np.ceil(problem.lo - integrality_tolerance), problem.lo)
-    hi = np.where(integrality, np.floor(problem.hi + integrality_tolerance), problem.hi)
+    lo = np.where(integrality, np.ceil(problem.lo), problem.lo)
+    hi = np.where(integrality, np.floor(problem.hi), problem.hi)
     if np.any(lo > hi):
         return StructuredSolution(Halt.INFEASIBLE, problem.lo.copy(), np.nan, 0, reason='an integer range is empty')
     cut, added = _root_cuts(problem.with_bounds(lo, hi), integrality, cut_rounds)
@@ -69,38 +71,79 @@ def milp(
     counter = itertools.count()
     heap: list[tuple[float, int, np.ndarray, np.ndarray]] = [(-np.inf, next(counter), lo, hi)]
     incumbent: StructuredSolution | None = None
+    pruned_bound = np.inf
     nodes = 0
     while heap and nodes < node_limit:
         bound, _, node_lo, node_hi = heapq.heappop(heap)
         if incumbent is not None and bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+            pruned_bound = min(pruned_bound, bound)
             continue
         nodes += 1
         node = cut.with_bounds(node_lo, node_hi)
         relaxed = report(node, simplex(standard_form(node)))
-        if relaxed.halt is Halt.UNBOUNDED:
+        unbounded = relaxed.halt is Halt.UNBOUNDED
+        if relaxed.halt is Halt.INFEASIBLE:
+            continue
+        if not unbounded and relaxed.halt is not Halt.CONVERGED:
             return StructuredSolution(
-                Halt.UNBOUNDED,
-                relaxed.x,
-                np.nan,
+                relaxed.halt,
+                incumbent.x if incumbent is not None else problem.lo.copy(),
+                incumbent.value if incumbent is not None else np.nan,
                 nodes,
-                reason='the LP relaxation is unbounded',
+                bound=min(pruned_bound, bound, heap[0][0] if heap else np.inf),
+                reason=f'a node relaxation is unresolved: {relaxed.reason or relaxed.halt}',
                 evidence=tuple(evidence),
             )
-        if relaxed.halt is not Halt.CONVERGED:
+        lower_bound = -np.inf if unbounded else relaxed.value
+        if incumbent is not None and lower_bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+            pruned_bound = min(pruned_bound, lower_bound)
             continue
-        if incumbent is not None and relaxed.value >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
-            continue
-        distance = np.abs(relaxed.x - np.round(relaxed.x))
+        rounded = np.round(relaxed.x)
+        distance = np.abs(relaxed.x - rounded)
         distance[~integrality] = 0.0
-        if distance.max(initial=0.0) <= integrality_tolerance:
-            x = np.where(integrality, np.round(relaxed.x), relaxed.x)
-            incumbent = StructuredSolution(Halt.CONVERGED, x, float(problem.c @ x), nodes)
+        fractional = float(distance.max(initial=0.0))
+        if fractional == 0.0 and not unbounded:
+            incumbent = relaxed
             continue
+        if fractional <= integrality_tolerance:
+            fixed = node.with_bounds(np.where(integrality, rounded, node_lo), np.where(integrality, rounded, node_hi))
+            witness = report(fixed, simplex(standard_form(fixed)))
+            if unbounded and witness.halt in (Halt.CONVERGED, Halt.UNBOUNDED):
+                # A rational improving ray can be scaled to integral increments on the integer axes.
+                # The fixed LP proves a starting point without changing the original relaxation's ray.
+                return StructuredSolution(
+                    Halt.UNBOUNDED,
+                    np.where(integrality, rounded, witness.x),
+                    np.nan,
+                    nodes,
+                    bound=-np.inf,
+                    reason='the unbounded relaxation has a verified integer feasible point',
+                    evidence=tuple(evidence),
+                )
+            if not unbounded and witness.halt is Halt.CONVERGED:
+                # Rounding is a trial assignment. The fixed LP reoptimizes its continuous coordinates.
+                x = np.where(integrality, rounded, witness.x)
+                value = float(problem.c @ x)
+                if incumbent is None or value < incumbent.value:
+                    incumbent = StructuredSolution(Halt.CONVERGED, x, value, nodes)
+                if lower_bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+                    pruned_bound = min(pruned_bound, lower_bound)
+                    continue
+            if fractional == 0.0:
+                return StructuredSolution(
+                    Halt.UNEVALUABLE,
+                    incumbent.x if incumbent is not None else problem.lo.copy(),
+                    incumbent.value if incumbent is not None else np.nan,
+                    nodes,
+                    bound=-np.inf,
+                    reason='integer feasibility could not be verified; rescale the rows of the unbounded relaxation',
+                    evidence=tuple(evidence),
+                )
         k = int(np.argmax(distance))
         down_hi, up_lo = node_hi.copy(), node_lo.copy()
         down_hi[k], up_lo[k] = np.floor(relaxed.x[k]), np.ceil(relaxed.x[k])
-        heapq.heappush(heap, (relaxed.value, next(counter), node_lo, down_hi))
-        heapq.heappush(heap, (relaxed.value, next(counter), up_lo, node_hi))
+        heapq.heappush(heap, (lower_bound, next(counter), node_lo, down_hi))
+        heapq.heappush(heap, (lower_bound, next(counter), up_lo, node_hi))
     evidence.append(f'nodes:{nodes}')
     closed = not heap or all(
         incumbent is not None and b >= incumbent.value - gap * (1.0 + abs(incumbent.value)) for b, *_ in heap
@@ -112,7 +155,7 @@ def milp(
         return StructuredSolution(
             halt, problem.lo.copy(), np.nan, nodes, bound=open_bound, reason=reason, evidence=tuple(evidence)
         )
-    bound = incumbent.value if closed else min(incumbent.value, *(b for b, *_ in heap))
+    bound = min(incumbent.value, pruned_bound, heap[0][0] if heap else np.inf)
     return StructuredSolution(
         Halt.CONVERGED if closed else Halt.ITERATION_LIMIT,
         incumbent.x,

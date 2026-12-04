@@ -82,8 +82,12 @@ def simplex(form: StandardForm, *, tolerance: float = 1e-9, max_iterations: int 
     halt, spent = _iterate(
         phase_one, b, np.concatenate([np.zeros(n), np.ones(m)]), basis, tolerance=tolerance, limit=limit
     )
+    if halt is not Halt.CONVERGED:
+        # Phase I has a nonnegative objective, so an alleged unbounded ray is not a certificate either.
+        status = Halt.UNEVALUABLE if halt is Halt.UNBOUNDED else halt
+        return Vertex(status, np.zeros(n), np.zeros(m), tuple(basis), np.arange(m), spent)
     infeasibility = float(np.sum(basis_solve(phase_one[:, basis], b)[np.array(basis) >= n])) if m else 0.0
-    if halt is not Halt.CONVERGED or infeasibility > tolerance * (1.0 + float(np.max(np.abs(b), initial=0.0))):
+    if infeasibility > tolerance * (1.0 + float(np.max(np.abs(b), initial=0.0))):
         z = np.zeros(n)
         return Vertex(Halt.INFEASIBLE, z, np.zeros(m), tuple(basis), np.arange(m), spent)
     keep = np.ones(m, dtype=bool)

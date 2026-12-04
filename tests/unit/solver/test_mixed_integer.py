@@ -14,7 +14,9 @@ import pytest
 from scipy.optimize import Bounds, LinearConstraint
 from scipy.optimize import milp as highs_milp
 
-from optimi_lab.solver import Halt, LinearProgram, milp
+from optimi_lab.solver import Halt, LinearProgram, branch_and_bound, milp
+from optimi_lab.solver.linear_program import StandardForm
+from optimi_lab.solver.simplex import Vertex, simplex
 
 #: Agreement of the optimal value with enumeration / HiGHS, relative to ``1 + |value|`` (dimensionless).
 VALUE_TOLERANCE = 1e-7
@@ -68,6 +70,57 @@ def test_d128_an_integer_infeasible_program_is_named() -> None:
     assert found.halt is Halt.INFEASIBLE
 
 
+@pytest.mark.parametrize(('rhs', 'halt'), [(1.0, Halt.INFEASIBLE), (2.0, Halt.UNBOUNDED)])
+def test_unbounded_relaxation_needs_integer_feasibility(rhs: float, halt: Halt) -> None:
+    problem = LinearProgram([0.0, -1.0], a_eq=[[2.0, 0.0]], b_eq=[rhs], hi=[1.0, np.inf])
+    found = milp(problem, [True, False], cut_rounds=0)
+    assert found.halt is halt
+    if halt is Halt.UNBOUNDED:
+        assert np.array_equal(found.x, [1.0, 0.0])
+
+
+def test_unbounded_relaxation_with_fractional_vertex_keeps_the_node_open_at_limit() -> None:
+    problem = LinearProgram([0.0, -1.0], a_eq=[[2.0, 0.0]], b_eq=[1.0], hi=[1.0, np.inf])
+    found = milp(problem, [True, False], cut_rounds=0, node_limit=1)
+    assert found.halt is Halt.ITERATION_LIMIT
+    assert found.bound == -np.inf
+
+
+def test_integer_recession_direction_preserves_unboundedness() -> None:
+    assert milp(LinearProgram([-1.0]), [True], cut_rounds=0).halt is Halt.UNBOUNDED
+
+
+def test_nearly_integer_relaxation_cannot_round_into_an_infeasible_incumbent() -> None:
+    problem = LinearProgram([-1.0], a_eq=[[2.0]], b_eq=[1.999999], hi=[1.0])
+    assert milp(problem, [True], cut_rounds=0).halt is Halt.INFEASIBLE
+
+
+def test_nearly_integer_witness_reoptimizes_the_continuous_variables() -> None:
+    # y=x, x <= 0.9999995; the only feasible integer x is zero, which also requires y=0.
+    problem = LinearProgram([0.0, -1.0], a_eq=[[1.0, -1.0]], b_eq=[0.0], a_ub=[[1.0, 0.0]], b_ub=[0.9999995])
+    found = milp(problem, [True, False], cut_rounds=0)
+    assert found.halt is Halt.CONVERGED
+    np.testing.assert_array_equal(found.x, [0.0, 0.0])
+
+
+@pytest.mark.parametrize(('cost', 'lo', 'hi', 'want'), [(-1, 0, 0.9999995, 0), (1, 0.0000005, 1, 1)])
+def test_integrality_tolerance_does_not_expand_the_declared_bounds(cost: int, lo: float, hi: float, want: int) -> None:
+    found = milp(LinearProgram([cost], lo=[lo], hi=[hi]), [True], cut_rounds=0)
+    assert found.halt is Halt.CONVERGED
+    np.testing.assert_array_equal(found.x, [want])
+
+
+def test_unfinished_relaxation_is_not_an_infeasibility_certificate(monkeypatch: pytest.MonkeyPatch) -> None:
+    def limited(form: StandardForm) -> Vertex:
+        return simplex(form, max_iterations=0)
+
+    monkeypatch.setattr(branch_and_bound, 'simplex', limited)
+    problem = LinearProgram([0.0, -1.0], a_eq=[[1.0, 0.0]], b_eq=[1.0], hi=[1.0, np.inf])
+    found = milp(problem, [True, False], cut_rounds=0)
+    assert found.halt is Halt.ITERATION_LIMIT
+    assert found.bound == -np.inf
+
+
 def test_d128_a_node_limit_reports_the_open_bound_below_the_incumbent() -> None:
     rng = np.random.default_rng(5)
     a = rng.integers(1, 9, size=(1, 12)).astype(float)
@@ -81,3 +134,16 @@ def test_d128_a_node_limit_reports_the_open_bound_below_the_incumbent() -> None:
 def test_d128_planted_control_dropping_integrality_returns_the_fractional_lp_vertex() -> None:
     found = milp(SMALL, [False, False])
     assert abs(found.value + 2.8) <= VALUE_TOLERANCE
+
+
+def test_gap_terminated_search_keeps_the_relaxation_bound() -> None:
+    # The fixed witness is x=1, but the root LP allows x=1.0000005.
+    problem = LinearProgram([-1.0], a_ub=[[1.0]], b_ub=[1.0000005], hi=[2.0])
+    approximate = milp(problem, [True], cut_rounds=0, gap=1e-6)
+    assert approximate.halt is Halt.CONVERGED
+    assert approximate.iterations == 1
+    assert approximate.value == -1.0
+    assert approximate.bound == pytest.approx(-1.0000005, abs=1e-12, rel=0)
+    exact = milp(problem, [True], cut_rounds=0, gap=0.0)
+    assert exact.halt is Halt.CONVERGED
+    assert exact.value == exact.bound == -1.0
