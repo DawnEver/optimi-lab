@@ -197,15 +197,14 @@ class RoutingPolicy:
                 observed[key] = result
         if missing := self.originals.keys() - answered:
             refuse(f'tell is missing actions {", ".join(sorted(missing))}; answer every action returned by ask')
-        answers = []
-        for action in self.order:
-            # Keyed by the ORIGINAL identity, the one `_ask_batch` looks up; the value keeps the routed result.
-            effective = observed[action.identity.key]
+        paired = [(action, observed[action.identity.key]) for action in self.order]
+        self.solver.tell([Result.from_extras(action, result.cell, result.extras()) for action, result in paired])
+        # Only a successful tell enters the router's history. Keys are the original
+        # proposals; values keep their effective routed identity.
+        for action, effective in paired:
             self.observed[action.identity.key] = effective
             self._effective[effective.action.identity.key] = effective
-            answers.append(Result.from_extras(action, effective.cell, effective.extras()))
         self.batch_ends.append(len(self._effective))
-        self.solver.tell(answers)
 
     @property
     def done(self) -> bool:

@@ -10,7 +10,7 @@ import pytest
 from lab_commons.outcomes import SUBMITTED, Cell, Event, Reason, Record, Status
 
 from optimi_lab.archive import Archive
-from optimi_lab.core.errors import Refusal
+from optimi_lab.core.errors import Refusal, refuse
 from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.policy import Batches, DecidedReplay, RouteChoice, RoutingPolicy, ScreeningOracle, VariationPolicy
 from optimi_lab.policy.routing import INACTIVE, natural
@@ -225,6 +225,27 @@ def test_a_bad_result_batch_is_refused_before_any_answer_is_told(tmp_path: Path)
         assert not policy.results()
     policy.tell([valid])
     assert [result.action for result in inner.told[0]] == [asked]
+
+
+def test_the_router_history_does_not_include_a_tell_the_solver_refused(tmp_path: Path) -> None:
+    class RejectSecond(Scripted):
+        def tell(self, results: Sequence[Result]) -> None:
+            if self.told:
+                refuse('solver refused the second tell')
+            super().tell(results)
+
+    first, second = _action(0.1, 0.2), _action(0.3, 0.4)
+    inner = RejectSecond([[first], [second]])
+    oracle = Toy()
+    policy = RoutingPolicy(inner, oracle, PROBLEM, Record(tmp_path / 'r.jsonl'), None)
+    assert policy.ask(1) == [first]
+    accepted = oracle.answer(first)
+    policy.tell([accepted])
+    assert policy.ask(1) == [second]
+    with pytest.raises(Refusal, match='solver refused'):
+        policy.tell([oracle.answer(second)])
+    assert policy.results() == (accepted,)
+    assert policy.batch_ends == [1]
 
 
 def test_a_design_decided_at_another_fidelity_is_reused_when_screened_and_listed_once(tmp_path: Path) -> None:
