@@ -9,9 +9,9 @@
   cannot beat the incumbent by more than the *gap* (relative to ``1 + |incumbent|``).
   An unbounded relaxation still needs an integer feasible point; fractional vertices keep branching
   with an unbounded lower bound.
-* Report: ``bound`` is the smallest open-node bound -- the proven lower bound -- equal to the value
-  when the tree is closed. A node limit returns ``ITERATION_LIMIT`` with the incumbent (if any) and
-  that bound; no incumbent at all is ``INFEASIBLE`` only when the tree CLOSED.
+* Report: ``bound`` includes open nodes and nodes pruned within the requested gap. It can be below
+  the incumbent even when the tree closes to tolerance. A node limit returns ``ITERATION_LIMIT``
+  with the incumbent (if any) and that bound; no incumbent at all is ``INFEASIBLE`` only when the tree closes.
 
 Integrality is judged at *integrality_tolerance* in each variable's own unit.
 """
@@ -71,10 +71,12 @@ def milp(
     counter = itertools.count()
     heap: list[tuple[float, int, np.ndarray, np.ndarray]] = [(-np.inf, next(counter), lo, hi)]
     incumbent: StructuredSolution | None = None
+    pruned_bound = np.inf
     nodes = 0
     while heap and nodes < node_limit:
         bound, _, node_lo, node_hi = heapq.heappop(heap)
         if incumbent is not None and bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+            pruned_bound = min(pruned_bound, bound)
             continue
         nodes += 1
         node = cut.with_bounds(node_lo, node_hi)
@@ -88,12 +90,13 @@ def milp(
                 incumbent.x if incumbent is not None else problem.lo.copy(),
                 incumbent.value if incumbent is not None else np.nan,
                 nodes,
-                bound=min(bound, heap[0][0]) if heap else bound,
+                bound=min(pruned_bound, bound, heap[0][0] if heap else np.inf),
                 reason=f'a node relaxation is unresolved: {relaxed.reason or relaxed.halt}',
                 evidence=tuple(evidence),
             )
         lower_bound = -np.inf if unbounded else relaxed.value
         if incumbent is not None and lower_bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+            pruned_bound = min(pruned_bound, lower_bound)
             continue
         rounded = np.round(relaxed.x)
         distance = np.abs(relaxed.x - rounded)
@@ -124,6 +127,7 @@ def milp(
                 if incumbent is None or value < incumbent.value:
                     incumbent = StructuredSolution(Halt.CONVERGED, x, value, nodes)
                 if lower_bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+                    pruned_bound = min(pruned_bound, lower_bound)
                     continue
             if fractional == 0.0:
                 return StructuredSolution(
@@ -151,7 +155,7 @@ def milp(
         return StructuredSolution(
             halt, problem.lo.copy(), np.nan, nodes, bound=open_bound, reason=reason, evidence=tuple(evidence)
         )
-    bound = incumbent.value if closed else min(incumbent.value, *(b for b, *_ in heap))
+    bound = min(incumbent.value, pruned_bound, heap[0][0] if heap else np.inf)
     return StructuredSolution(
         Halt.CONVERGED if closed else Halt.ITERATION_LIMIT,
         incumbent.x,

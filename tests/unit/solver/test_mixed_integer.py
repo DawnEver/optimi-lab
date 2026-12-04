@@ -134,3 +134,16 @@ def test_d128_a_node_limit_reports_the_open_bound_below_the_incumbent() -> None:
 def test_d128_planted_control_dropping_integrality_returns_the_fractional_lp_vertex() -> None:
     found = milp(SMALL, [False, False])
     assert abs(found.value + 2.8) <= VALUE_TOLERANCE
+
+
+def test_gap_terminated_search_keeps_the_relaxation_bound() -> None:
+    # The fixed witness is x=1, but the root LP allows x=1.0000005.
+    problem = LinearProgram([-1.0], a_ub=[[1.0]], b_ub=[1.0000005], hi=[2.0])
+    approximate = milp(problem, [True], cut_rounds=0, gap=1e-6)
+    assert approximate.halt is Halt.CONVERGED
+    assert approximate.iterations == 1
+    assert approximate.value == -1.0
+    assert approximate.bound == pytest.approx(-1.0000005, abs=1e-12, rel=0)
+    exact = milp(problem, [True], cut_rounds=0, gap=0.0)
+    assert exact.halt is Halt.CONVERGED
+    assert exact.value == exact.bound == -1.0
