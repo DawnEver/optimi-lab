@@ -125,6 +125,25 @@ def _working_set(
     return None
 
 
+def _restore_phase_one(x, a_eq, b_eq, a_in, b_in, *, tolerance) -> np.ndarray:
+    """Try a minimum-norm correction to the original rows, not the slack-augmented rows."""
+    rows = a_eq
+    excess = a_in @ x - b_in
+    residual = b_eq - a_eq @ x
+    if not (np.isfinite(x).all() and np.isfinite(excess).all() and np.isfinite(residual).all()):
+        return x
+    for index in np.flatnonzero(excess > tolerance):
+        if not _dependent(a_in[index], rows):
+            rows = np.vstack([rows, a_in[index]])
+            residual = np.append(residual, -excess[index])
+    if not rows.shape[0]:
+        return x
+    try:
+        return x + solve_kkt(np.eye(x.size), rows, np.zeros(x.size), residual).x
+    except LinearSolveError:
+        return x
+
+
 def active_set_qp(
     h: np.ndarray,
     g: np.ndarray,
@@ -176,6 +195,10 @@ def active_set_qp(
             h1, g1, a1_eq, a1_in, b1_in, x=start, tolerance=tolerance, max_iterations=limit
         )
         x = found[:n]
+        if not feasible(x):
+            restored = _restore_phase_one(x, a_eq, b_eq, a_in, b_in, tolerance=tolerance)
+            if feasible(restored):
+                x = restored
     if not feasible(x):
         return QPSolution(x, np.zeros(a_eq.shape[0]), np.zeros(a_in.shape[0]), False, spent)
     x, y, z, iterations = _working_set(h, g, a_eq, a_in, b_in, x=x, tolerance=tolerance, max_iterations=limit)
