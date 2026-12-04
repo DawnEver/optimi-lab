@@ -163,9 +163,11 @@ def active_set_qp(
     excess = float(np.max(a_in @ x - b_in, initial=0.0))
     spent = 0
     if excess > tolerance:
-        # Phase 1 in (x, t): minimize t (+ a vanishing proximal term) with A_in x - t <= b_in, t >= 0.
+        # Phase 1 in (x, t): penalize t with A_in x - t <= b_in, t >= 0.
+        # Scale the slack price with the initial violation: otherwise a fixed price loses to
+        # the quadratic proximal cost as the distance to even a single hard bound grows.
         h1 = _PHASE_ONE_CURVATURE * np.eye(n + 1)
-        g1 = np.concatenate([-_PHASE_ONE_CURVATURE * x, [1.0]])
+        g1 = np.concatenate([-_PHASE_ONE_CURVATURE * x, [1.0 + _PHASE_ONE_CURVATURE * excess]])
         a1_eq = np.hstack([a_eq, np.zeros((a_eq.shape[0], 1))])
         a1_in = np.vstack([np.hstack([a_in, -np.ones((a_in.shape[0], 1))]), np.eye(1, n + 1, n) * -1.0])
         b1_in = np.concatenate([b_in, [0.0]])

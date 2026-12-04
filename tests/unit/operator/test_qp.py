@@ -85,6 +85,12 @@ def test_phase_one_does_not_certify_residuals_between_tolerance_and_its_square_r
     assert 0.0 <= found.x[0] <= 1e-6
 
 
+def test_phase_one_does_not_prefer_slack_to_reaching_a_far_feasible_bound() -> None:
+    found = active_set_qp(np.eye(1), np.zeros(1), a_in=np.array([[-1.0]]), b_in=np.array([-2e6]), x0=np.zeros(1))
+    assert found.feasible
+    np.testing.assert_array_equal(found.x, [2e6])
+
+
 def test_d31_a_rank_deficient_equality_set_is_refused() -> None:
     with pytest.raises(Refusal, match='rank'):
         active_set_qp(np.eye(2), np.zeros(2), a_eq=np.ones((2, 2)), b_eq=np.ones(2))
