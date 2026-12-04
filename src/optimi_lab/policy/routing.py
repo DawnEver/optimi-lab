@@ -116,9 +116,11 @@ class RoutingPolicy:
         for action in self.order:
             unique.setdefault(action.identity.key, action)
         proposed = tuple(unique.values())
-        points = np.array([natural(self.problem, action) for action in proposed])
-        routed = self.router is not None and bool(told)
-        choices = np.asarray(self.router(points, told)) if routed else np.zeros(len(proposed), dtype=int)
+        if self.router is not None and told:
+            points = np.array([natural(self.problem, action) for action in proposed])
+            choices = np.asarray(self.router(points, told))
+        else:
+            choices = np.zeros(len(proposed), dtype=int)
         if (
             choices.shape != (len(proposed),)
             or not np.issubdtype(choices.dtype, np.integer)

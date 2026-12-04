@@ -15,7 +15,7 @@ from optimi_lab.oracle import Action, Capability, Result
 from optimi_lab.policy import Batches, DecidedReplay, RouteChoice, RoutingPolicy, ScreeningOracle, VariationPolicy
 from optimi_lab.policy.routing import INACTIVE, natural
 from optimi_lab.policy.screening import FittedScreen, ScreeningRule
-from optimi_lab.problem import Integer, Objective, Problem, Real, Space, When
+from optimi_lab.problem import Categorical, Integer, Objective, Problem, Real, Space, When
 
 PROBLEM = Problem(Space((Real('x', 0.0, 1.0), Real('y', 0.0, 1.0))), (Objective('f'), Objective('g')))
 
@@ -73,6 +73,16 @@ class Scripted:
 def test_the_screened_choice_is_minus_one_and_the_toy_is_a_screening_oracle() -> None:
     assert RouteChoice.SCREENED == -1
     assert isinstance(Toy(), ScreeningOracle)
+
+
+def test_without_a_router_categorical_designs_never_enter_numeric_projection(tmp_path: Path) -> None:
+    problem = Problem(Space((Categorical('winding', ('bar', 'round')),)), (Objective('f'),))
+    action = Action.of(problem, Toy.capability, {'winding': 'round'})
+    inner = Scripted([[action]])
+    policy = RoutingPolicy(inner, Toy(), problem, Record(tmp_path / 'r.jsonl'), None)
+    assert policy.ask(1) == [action]
+    policy.tell([Result(action, Cell(Status.OK, values={'f': 3.0}))])
+    assert inner.told[0][0].action.design == {'winding': 'round'}
 
 
 def test_fitted_screen_routes_through_the_existing_policy_and_forces_the_best_survivor(tmp_path: Path) -> None:
