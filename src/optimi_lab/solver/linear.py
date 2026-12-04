@@ -33,7 +33,8 @@ def report(problem: LinearProgram, vertex: Vertex, *, evidence: tuple[str, ...] 
     reasons = {
         Halt.INFEASIBLE: 'phase 1 left a positive artificial sum: no point satisfies the rows and bounds',
         Halt.UNBOUNDED: 'an improving direction has no blocking row: the value decreases without limit',
-        Halt.ITERATION_LIMIT: 'not converged; the interior point certifies neither infeasibility nor unboundedness',
+        Halt.ITERATION_LIMIT: 'iteration limit reached; no infeasibility or unboundedness certificate',
+        Halt.UNEVALUABLE: 'no valid linear-program certificate; check scaling and finite coefficients',
     }
     return StructuredSolution(
         vertex.halt,
