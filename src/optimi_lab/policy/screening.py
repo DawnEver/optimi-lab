@@ -60,6 +60,25 @@ def _screen_vector(value: ArrayLike, name: str, width: int) -> np.ndarray:
     return vector
 
 
+def _scaled_difference(left: np.ndarray, right: np.ndarray, scale: np.ndarray, half_scale: np.ndarray) -> np.ndarray:
+    """Divide a difference without requiring its unscaled subtraction to fit."""
+    with np.errstate(over='ignore', divide='ignore', invalid='ignore', under='ignore'):
+        delta = left - right
+        if np.isfinite(scale).all() and np.isfinite(delta).all():
+            return delta / scale
+        # Half of each operand fits even when their difference would overflow.
+        large = ~np.isfinite(delta) | ~np.isfinite(scale)
+        return np.where(large, (left * 0.5 - right * 0.5) / half_scale, delta / scale)
+
+
+def _range_difference(left: np.ndarray, right: np.ndarray, context: np.ndarray) -> np.ndarray:
+    lo, hi = context.min(axis=0), context.max(axis=0)
+    with np.errstate(over='ignore', under='ignore'):
+        span = np.where(hi == lo, 1.0, hi - lo)
+        half_span = np.where(hi == lo, 0.5, hi * 0.5 - lo * 0.5)
+    return _scaled_difference(left, right, span, half_span)
+
+
 def context_features(context, objectives, feasible, points) -> np.ndarray:
     """Summarize up to five nearest observations after scaling by the context's own ranges."""
     points = np.asarray(points, dtype=float)
@@ -68,17 +87,19 @@ def context_features(context, objectives, feasible, points) -> np.ndarray:
     x, f, ok = np.asarray(context, dtype=float), np.asarray(objectives, dtype=float), np.asarray(feasible, dtype=bool)
     if not (np.isfinite(x).all() and np.isfinite(f).all() and np.isfinite(points).all()):
         refuse('screening context and candidates need finite numeric coordinates and objective values')
-    span = np.ptp(x, axis=0)
-    distance = np.linalg.norm((points[:, None] - x) / np.where(span > 0, span, 1.0), axis=2)
+    with np.errstate(over='ignore'):
+        distance = np.hypot.reduce(_range_difference(points[:, None], x, x), axis=2)
+    if not np.isfinite(distance).all():
+        refuse('screening distances do not fit; rescale the candidate and context coordinates or narrow the search')
     near = np.argsort(distance, axis=1)[:, :5]
     weight = 1.0 / (1e-9 + np.take_along_axis(distance, near, axis=1))
     weight /= weight.sum(axis=1, keepdims=True)
     share = (ok[near] * weight).sum(axis=1)
     margin = np.ones(len(points))
     if ok.any():
-        predicted = (weight[:, :, None] * f[near]).sum(axis=1)
-        span = np.ptp(f, axis=0)
-        differences = (predicted[:, None] - f[ok]) / np.where(span > 0, span, 1.0)
+        normalized = _range_difference(f, f.min(axis=0), f)
+        predicted = (weight[:, :, None] * normalized[near]).sum(axis=1)
+        differences = predicted[:, None] - normalized[ok]
         margin = -differences.min(axis=2).max(axis=1)
     return np.column_stack((share, margin, np.log10(distance.min(axis=1) + 1e-6)))
 
@@ -139,8 +160,18 @@ class FittedScreen(_FittedScreenFields):
         return cls(columns, mean, scale, weights, bias, float(np.quantile(positive, 1 - recall, method='lower')))
 
     def probability(self, features) -> np.ndarray:
-        normalized = (np.asarray(features)[:, self.columns] - self.mean) / self.scale
-        return np.exp(-np.logaddexp(0, -(normalized @ self.weights + self.bias)))
+        x = np.asarray(features, dtype=float)
+        if x.ndim != 2 or x.shape[1] != 3 or not np.isfinite(x).all():
+            refuse('screening probability needs three finite features per candidate')
+        active = self.weights != 0.0
+        scale = self.scale[active]
+        with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+            normalized = _scaled_difference(x[:, self.columns][:, active], self.mean[active], scale, scale * 0.5)
+            logit = normalized @ self.weights[active] + self.bias
+        if not np.isfinite(logit).all():
+            refuse('screening logits do not fit; rescale the active features or refit the screen')
+        with np.errstate(under='ignore'):
+            return np.exp(-np.logaddexp(0, -logit))
 
     def as_dict(self) -> dict:
         return {

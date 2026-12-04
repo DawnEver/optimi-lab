@@ -137,8 +137,18 @@ def crowding_distance(values: np.ndarray) -> np.ndarray:
     return distance
 
 
-def crowding_select(values: np.ndarray, n_selected: int, *, violation: np.ndarray | None = None) -> np.ndarray:
-    """The best ``n_selected`` rows by constrained front, the overflow front broken by crowding distance."""
+def crowding_select(
+    values: np.ndarray, n_selected: int, *, violation: np.ndarray | None = None, order_full_fronts: bool = False
+) -> np.ndarray:
+    """Select by constrained front and crowding; optionally order whole fronts by stable crowding too."""
+    if order_full_fronts:
+        return fronts_then_fill(
+            require_rankable(values),
+            n_selected,
+            lambda front, count: _crowding_fill(front, count, stable=True),
+            violation,
+            order_full_fronts=True,
+        )
     return fronts_then_fill(require_rankable(values), n_selected, _crowding_fill, violation)
 
 
@@ -147,6 +157,8 @@ def fronts_then_fill(
     n_selected: int,
     fill: Callable[[np.ndarray, int], np.ndarray],
     violation: np.ndarray | None,
+    *,
+    order_full_fronts: bool = False,
 ) -> np.ndarray:
     """Whole constrained fronts in order, the overflowing one filled by ``fill(front, n_fill)`` positions."""
     require_selectable(n_selected, values.shape[0])
@@ -154,13 +166,14 @@ def fronts_then_fill(
     violation = violation_of(violation, values.shape[0])
     for front in constrained_non_dominated_sorting(values, violation, only_first_front=False):
         if len(chosen) + len(front) <= n_selected:
-            chosen.extend(int(index) for index in front)
+            selected = front[fill(values[front], len(front))] if order_full_fronts else front
+            chosen.extend(int(index) for index in selected)
             continue
         chosen.extend(int(front[position]) for position in fill(values[front], n_selected - len(chosen)))
         break
     return np.array(chosen, dtype=np.intp)
 
 
-def _crowding_fill(front: np.ndarray, n_fill: int) -> np.ndarray:
+def _crowding_fill(front: np.ndarray, n_fill: int, *, stable: bool = False) -> np.ndarray:
     """The positions of the ``n_fill`` most isolated rows of one front."""
-    return np.argsort(-crowding_distance(front))[:n_fill]
+    return np.argsort(-crowding_distance(front), stable=stable)[:n_fill]
