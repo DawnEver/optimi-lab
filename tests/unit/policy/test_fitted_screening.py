@@ -51,6 +51,18 @@ def test_binary_l2_scale_matches_the_analytic_solution_and_survives_json():
     assert restored.threshold == pytest.approx(expected[1], abs=1e-5)
 
 
+def test_context_features_preserve_a_representable_ratio_when_the_raw_span_overflows():
+    extremes = np.array([[-1e308], [1e308]])
+    expected = [[0.5, -0.5, np.log10(0.5 + 1e-6)]]
+    with np.errstate(all='raise'):
+        np.testing.assert_allclose(context_features(extremes, extremes, [True, False], [[0.0]]), expected)
+
+
+def test_context_features_refuse_unrepresentable_distances_instead_of_routing_arbitrarily():
+    with pytest.raises(Refusal, match='rescale.*context'):
+        context_features([[0.0], [1e-300]], [[0.0], [1.0]], [True, False], [[1e308]])
+
+
 def test_a_sixth_distant_infeasible_neighbor_does_not_change_feasibility_share():
     x = np.arange(6).reshape(-1, 1)
     ok = np.array([True] * 5 + [False])

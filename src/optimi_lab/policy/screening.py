@@ -60,6 +60,20 @@ def _screen_vector(value: ArrayLike, name: str, width: int) -> np.ndarray:
     return vector
 
 
+def _range_difference(left: np.ndarray, right: np.ndarray, context: np.ndarray) -> np.ndarray:
+    """Normalize differences without overflowing intermediate subtractions."""
+    lo, hi = context.min(axis=0), context.max(axis=0)
+    with np.errstate(over='ignore', divide='ignore', invalid='ignore', under='ignore'):
+        span = np.where(hi == lo, 1.0, hi - lo)
+        delta = left - right
+        if np.isfinite(span).all() and np.isfinite(delta).all():
+            return delta / span
+        # Half of each operand fits even when their difference would overflow.
+        large = ~np.isfinite(delta) | ~np.isfinite(span)
+        half_span = np.where(hi == lo, 0.5, hi * 0.5 - lo * 0.5)
+        return np.where(large, (left * 0.5 - right * 0.5) / half_span, delta / span)
+
+
 def context_features(context, objectives, feasible, points) -> np.ndarray:
     """Summarize up to five nearest observations after scaling by the context's own ranges."""
     points = np.asarray(points, dtype=float)
@@ -68,17 +82,19 @@ def context_features(context, objectives, feasible, points) -> np.ndarray:
     x, f, ok = np.asarray(context, dtype=float), np.asarray(objectives, dtype=float), np.asarray(feasible, dtype=bool)
     if not (np.isfinite(x).all() and np.isfinite(f).all() and np.isfinite(points).all()):
         refuse('screening context and candidates need finite numeric coordinates and objective values')
-    span = np.ptp(x, axis=0)
-    distance = np.linalg.norm((points[:, None] - x) / np.where(span > 0, span, 1.0), axis=2)
+    with np.errstate(over='ignore'):
+        distance = np.hypot.reduce(_range_difference(points[:, None], x, x), axis=2)
+    if not np.isfinite(distance).all():
+        refuse('screening distances do not fit; rescale the candidate and context coordinates or narrow the search')
     near = np.argsort(distance, axis=1)[:, :5]
     weight = 1.0 / (1e-9 + np.take_along_axis(distance, near, axis=1))
     weight /= weight.sum(axis=1, keepdims=True)
     share = (ok[near] * weight).sum(axis=1)
     margin = np.ones(len(points))
     if ok.any():
-        predicted = (weight[:, :, None] * f[near]).sum(axis=1)
-        span = np.ptp(f, axis=0)
-        differences = (predicted[:, None] - f[ok]) / np.where(span > 0, span, 1.0)
+        normalized = _range_difference(f, f.min(axis=0), f)
+        predicted = (weight[:, :, None] * normalized[near]).sum(axis=1)
+        differences = predicted[:, None] - normalized[ok]
         margin = -differences.min(axis=2).max(axis=1)
     return np.column_stack((share, margin, np.log10(distance.min(axis=1) + 1e-6)))
 
