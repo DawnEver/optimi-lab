@@ -138,20 +138,20 @@ def test_nonfinite_phase_one_witness_cannot_reach_soft_lift_or_band_fallback(
 
 
 def test_real_phase_one_midpoint_is_not_an_original_band_witness() -> None:
-    # Best possible residual is 1e-6, below Phase I's sqrt(atol) but not below atol.
-    with pytest.raises(Refusal, match='original residual bands.*residual.*atol=1e-10'):
-        operator.bounded_projection(
-            np.eye(1),
-            np.array([1.0]),
-            rows=np.ones((2, 1)),
-            rhs=np.array([0.5, 0.500002]),
-            tolerance=np.zeros(2),
-            lower=np.zeros(1),
-            upper=np.ones(1),
-            soft_a_in=np.ones((1, 1)),
-            soft_b_in=np.zeros(1),
-            soft_weights=np.ones(1),
-        )
+    # Best possible residual is 1e-6, below the old sqrt(atol) gate but not below atol.
+    found = operator.bounded_projection(
+        np.eye(1),
+        np.array([1.0]),
+        rows=np.ones((2, 1)),
+        rhs=np.array([0.5, 0.500002]),
+        tolerance=np.zeros(2),
+        lower=np.zeros(1),
+        upper=np.ones(1),
+        soft_a_in=np.ones((1, 1)),
+        soft_b_in=np.zeros(1),
+        soft_weights=np.ones(1),
+    )
+    assert not found.feasible
 
 
 @pytest.mark.parametrize('slack', [-0.25, 0.25])
