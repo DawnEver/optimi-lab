@@ -68,6 +68,26 @@ def test_d128_an_integer_infeasible_program_is_named() -> None:
     assert found.halt is Halt.INFEASIBLE
 
 
+@pytest.mark.parametrize(('rhs', 'halt'), [(1.0, Halt.INFEASIBLE), (2.0, Halt.UNBOUNDED)])
+def test_unbounded_relaxation_needs_integer_feasibility(rhs: float, halt: Halt) -> None:
+    problem = LinearProgram([0.0, -1.0], a_eq=[[2.0, 0.0]], b_eq=[rhs], hi=[1.0, np.inf])
+    found = milp(problem, [True, False], cut_rounds=0)
+    assert found.halt is halt
+    if halt is Halt.UNBOUNDED:
+        assert np.array_equal(found.x, [1.0, 0.0])
+
+
+def test_unbounded_relaxation_with_fractional_vertex_keeps_the_node_open_at_limit() -> None:
+    problem = LinearProgram([0.0, -1.0], a_eq=[[2.0, 0.0]], b_eq=[1.0], hi=[1.0, np.inf])
+    found = milp(problem, [True, False], cut_rounds=0, node_limit=1)
+    assert found.halt is Halt.ITERATION_LIMIT
+    assert found.bound == -np.inf
+
+
+def test_integer_recession_direction_preserves_unboundedness() -> None:
+    assert milp(LinearProgram([-1.0]), [True], cut_rounds=0).halt is Halt.UNBOUNDED
+
+
 def test_d128_a_node_limit_reports_the_open_bound_below_the_incumbent() -> None:
     rng = np.random.default_rng(5)
     a = rng.integers(1, 9, size=(1, 12)).astype(float)

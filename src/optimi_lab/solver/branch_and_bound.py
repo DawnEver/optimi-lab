@@ -7,6 +7,8 @@
 * Tree: best-bound first (a heap on the parent's LP value), branching on the most fractional integer
   variable (``x_k <= floor`` / ``x_k >= ceil``); a node is pruned when infeasible or when its bound
   cannot beat the incumbent by more than the *gap* (relative to ``1 + |incumbent|``).
+  An unbounded relaxation still needs an integer feasible point; fractional vertices keep branching
+  with an unbounded lower bound.
 * Report: ``bound`` is the smallest open-node bound -- the proven lower bound -- equal to the value
   when the tree is closed. A node limit returns ``ITERATION_LIMIT`` with the incumbent (if any) and
   that bound; no incumbent at all is ``INFEASIBLE`` only when the tree CLOSED.
@@ -77,30 +79,49 @@ def milp(
         nodes += 1
         node = cut.with_bounds(node_lo, node_hi)
         relaxed = report(node, simplex(standard_form(node)))
-        if relaxed.halt is Halt.UNBOUNDED:
-            return StructuredSolution(
-                Halt.UNBOUNDED,
-                relaxed.x,
-                np.nan,
-                nodes,
-                reason='the LP relaxation is unbounded',
-                evidence=tuple(evidence),
-            )
-        if relaxed.halt is not Halt.CONVERGED:
+        unbounded = relaxed.halt is Halt.UNBOUNDED
+        if not unbounded and relaxed.halt is not Halt.CONVERGED:
             continue
-        if incumbent is not None and relaxed.value >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+        lower_bound = -np.inf if unbounded else relaxed.value
+        if incumbent is not None and lower_bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
             continue
-        distance = np.abs(relaxed.x - np.round(relaxed.x))
+        rounded = np.round(relaxed.x)
+        distance = np.abs(relaxed.x - rounded)
         distance[~integrality] = 0.0
         if distance.max(initial=0.0) <= integrality_tolerance:
-            x = np.where(integrality, np.round(relaxed.x), relaxed.x)
-            incumbent = StructuredSolution(Halt.CONVERGED, x, float(problem.c @ x), nodes)
-            continue
+            if not unbounded:
+                x = np.where(integrality, rounded, relaxed.x)
+                incumbent = StructuredSolution(Halt.CONVERGED, x, float(problem.c @ x), nodes)
+                continue
+            fixed = node.with_bounds(np.where(integrality, rounded, node_lo), np.where(integrality, rounded, node_hi))
+            witness = report(fixed, simplex(standard_form(fixed)))
+            if witness.halt in (Halt.CONVERGED, Halt.UNBOUNDED):
+                # A rational improving ray can be scaled to integral increments on the integer axes.
+                # The fixed LP proves a starting point without changing the original relaxation's ray.
+                return StructuredSolution(
+                    Halt.UNBOUNDED,
+                    np.where(integrality, rounded, witness.x),
+                    np.nan,
+                    nodes,
+                    bound=-np.inf,
+                    reason='the unbounded relaxation has a verified integer feasible point',
+                    evidence=tuple(evidence),
+                )
+            if witness.halt is not Halt.INFEASIBLE or not np.any(distance):
+                return StructuredSolution(
+                    Halt.UNEVALUABLE,
+                    incumbent.x if incumbent is not None else problem.lo.copy(),
+                    incumbent.value if incumbent is not None else np.nan,
+                    nodes,
+                    bound=-np.inf,
+                    reason='integer feasibility could not be verified; rescale the rows of the unbounded relaxation',
+                    evidence=tuple(evidence),
+                )
         k = int(np.argmax(distance))
         down_hi, up_lo = node_hi.copy(), node_lo.copy()
         down_hi[k], up_lo[k] = np.floor(relaxed.x[k]), np.ceil(relaxed.x[k])
-        heapq.heappush(heap, (relaxed.value, next(counter), node_lo, down_hi))
-        heapq.heappush(heap, (relaxed.value, next(counter), up_lo, node_hi))
+        heapq.heappush(heap, (lower_bound, next(counter), node_lo, down_hi))
+        heapq.heappush(heap, (lower_bound, next(counter), up_lo, node_hi))
     evidence.append(f'nodes:{nodes}')
     closed = not heap or all(
         incumbent is not None and b >= incumbent.value - gap * (1.0 + abs(incumbent.value)) for b, *_ in heap
