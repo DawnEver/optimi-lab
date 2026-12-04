@@ -90,6 +90,26 @@ def test_integer_recession_direction_preserves_unboundedness() -> None:
     assert milp(LinearProgram([-1.0]), [True], cut_rounds=0).halt is Halt.UNBOUNDED
 
 
+def test_nearly_integer_relaxation_cannot_round_into_an_infeasible_incumbent() -> None:
+    problem = LinearProgram([-1.0], a_eq=[[2.0]], b_eq=[1.999999], hi=[1.0])
+    assert milp(problem, [True], cut_rounds=0).halt is Halt.INFEASIBLE
+
+
+def test_nearly_integer_witness_reoptimizes_the_continuous_variables() -> None:
+    # y=x, x <= 0.9999995; the only feasible integer x is zero, which also requires y=0.
+    problem = LinearProgram([0.0, -1.0], a_eq=[[1.0, -1.0]], b_eq=[0.0], a_ub=[[1.0, 0.0]], b_ub=[0.9999995])
+    found = milp(problem, [True, False], cut_rounds=0)
+    assert found.halt is Halt.CONVERGED
+    np.testing.assert_array_equal(found.x, [0.0, 0.0])
+
+
+@pytest.mark.parametrize(('cost', 'lo', 'hi', 'want'), [(-1, 0, 0.9999995, 0), (1, 0.0000005, 1, 1)])
+def test_integrality_tolerance_does_not_expand_the_declared_bounds(cost: int, lo: float, hi: float, want: int) -> None:
+    found = milp(LinearProgram([cost], lo=[lo], hi=[hi]), [True], cut_rounds=0)
+    assert found.halt is Halt.CONVERGED
+    np.testing.assert_array_equal(found.x, [want])
+
+
 def test_unfinished_relaxation_is_not_an_infeasibility_certificate(monkeypatch: pytest.MonkeyPatch) -> None:
     def limited(form: StandardForm) -> Vertex:
         return simplex(form, max_iterations=0)

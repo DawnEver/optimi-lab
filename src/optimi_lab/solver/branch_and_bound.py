@@ -62,8 +62,8 @@ def milp(
     integrality = np.asarray(integrality, dtype=bool).reshape(-1)
     if integrality.size != problem.width:
         refuse(f'integrality has {integrality.size} entr(ies) for {problem.width} variable(s)')
-    lo = np.where(integrality, np.ceil(problem.lo - integrality_tolerance), problem.lo)
-    hi = np.where(integrality, np.floor(problem.hi + integrality_tolerance), problem.hi)
+    lo = np.where(integrality, np.ceil(problem.lo), problem.lo)
+    hi = np.where(integrality, np.floor(problem.hi), problem.hi)
     if np.any(lo > hi):
         return StructuredSolution(Halt.INFEASIBLE, problem.lo.copy(), np.nan, 0, reason='an integer range is empty')
     cut, added = _root_cuts(problem.with_bounds(lo, hi), integrality, cut_rounds)
@@ -98,14 +98,14 @@ def milp(
         rounded = np.round(relaxed.x)
         distance = np.abs(relaxed.x - rounded)
         distance[~integrality] = 0.0
-        if distance.max(initial=0.0) <= integrality_tolerance:
-            if not unbounded:
-                x = np.where(integrality, rounded, relaxed.x)
-                incumbent = StructuredSolution(Halt.CONVERGED, x, float(problem.c @ x), nodes)
-                continue
+        fractional = float(distance.max(initial=0.0))
+        if fractional == 0.0 and not unbounded:
+            incumbent = relaxed
+            continue
+        if fractional <= integrality_tolerance:
             fixed = node.with_bounds(np.where(integrality, rounded, node_lo), np.where(integrality, rounded, node_hi))
             witness = report(fixed, simplex(standard_form(fixed)))
-            if witness.halt in (Halt.CONVERGED, Halt.UNBOUNDED):
+            if unbounded and witness.halt in (Halt.CONVERGED, Halt.UNBOUNDED):
                 # A rational improving ray can be scaled to integral increments on the integer axes.
                 # The fixed LP proves a starting point without changing the original relaxation's ray.
                 return StructuredSolution(
@@ -117,7 +117,15 @@ def milp(
                     reason='the unbounded relaxation has a verified integer feasible point',
                     evidence=tuple(evidence),
                 )
-            if witness.halt is not Halt.INFEASIBLE or not np.any(distance):
+            if not unbounded and witness.halt is Halt.CONVERGED:
+                # Rounding is a trial assignment. The fixed LP reoptimizes its continuous coordinates.
+                x = np.where(integrality, rounded, witness.x)
+                value = float(problem.c @ x)
+                if incumbent is None or value < incumbent.value:
+                    incumbent = StructuredSolution(Halt.CONVERGED, x, value, nodes)
+                if lower_bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
+                    continue
+            if fractional == 0.0:
                 return StructuredSolution(
                     Halt.UNEVALUABLE,
                     incumbent.x if incumbent is not None else problem.lo.copy(),
