@@ -14,7 +14,9 @@ import pytest
 from scipy.optimize import Bounds, LinearConstraint
 from scipy.optimize import milp as highs_milp
 
-from optimi_lab.solver import Halt, LinearProgram, milp
+from optimi_lab.solver import Halt, LinearProgram, branch_and_bound, milp
+from optimi_lab.solver.linear_program import StandardForm
+from optimi_lab.solver.simplex import Vertex, simplex
 
 #: Agreement of the optimal value with enumeration / HiGHS, relative to ``1 + |value|`` (dimensionless).
 VALUE_TOLERANCE = 1e-7
@@ -86,6 +88,17 @@ def test_unbounded_relaxation_with_fractional_vertex_keeps_the_node_open_at_limi
 
 def test_integer_recession_direction_preserves_unboundedness() -> None:
     assert milp(LinearProgram([-1.0]), [True], cut_rounds=0).halt is Halt.UNBOUNDED
+
+
+def test_unfinished_relaxation_is_not_an_infeasibility_certificate(monkeypatch: pytest.MonkeyPatch) -> None:
+    def limited(form: StandardForm) -> Vertex:
+        return simplex(form, max_iterations=0)
+
+    monkeypatch.setattr(branch_and_bound, 'simplex', limited)
+    problem = LinearProgram([0.0, -1.0], a_eq=[[1.0, 0.0]], b_eq=[1.0], hi=[1.0, np.inf])
+    found = milp(problem, [True, False], cut_rounds=0)
+    assert found.halt is Halt.ITERATION_LIMIT
+    assert found.bound == -np.inf
 
 
 def test_d128_a_node_limit_reports_the_open_bound_below_the_incumbent() -> None:

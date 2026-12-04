@@ -80,8 +80,18 @@ def milp(
         node = cut.with_bounds(node_lo, node_hi)
         relaxed = report(node, simplex(standard_form(node)))
         unbounded = relaxed.halt is Halt.UNBOUNDED
-        if not unbounded and relaxed.halt is not Halt.CONVERGED:
+        if relaxed.halt is Halt.INFEASIBLE:
             continue
+        if not unbounded and relaxed.halt is not Halt.CONVERGED:
+            return StructuredSolution(
+                relaxed.halt,
+                incumbent.x if incumbent is not None else problem.lo.copy(),
+                incumbent.value if incumbent is not None else np.nan,
+                nodes,
+                bound=min(bound, heap[0][0]) if heap else bound,
+                reason=f'a node relaxation is unresolved: {relaxed.reason or relaxed.halt}',
+                evidence=tuple(evidence),
+            )
         lower_bound = -np.inf if unbounded else relaxed.value
         if incumbent is not None and lower_bound >= incumbent.value - gap * (1.0 + abs(incumbent.value)):
             continue
