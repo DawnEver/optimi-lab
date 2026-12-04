@@ -111,6 +111,32 @@ def test_nearby_incompatible_targets_do_not_skip_the_band_objective() -> None:
     assert answer.x[0] == pytest.approx(0.400002, abs=1e-10)
 
 
+def test_nonfinite_phase_one_witness_cannot_reach_soft_lift_or_band_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+
+    def bad_witness(h, _g, *, b_in, **_):
+        calls.append(h.shape)
+        return QPSolution(np.full(h.shape[0], np.nan), np.empty(0), np.zeros(len(b_in)), True, 0)
+
+    monkeypatch.setattr(projection, 'active_set_qp', bad_witness)
+    with pytest.raises(Refusal, match='phase-one witness.*finite.*inspect'):
+        operator.bounded_projection(
+            np.eye(1),
+            np.zeros(1),
+            rows=np.ones((1, 1)),
+            rhs=np.array([0.75]),
+            tolerance=np.array([0.25]),
+            lower=np.zeros(1),
+            upper=np.ones(1),
+            soft_a_in=np.ones((1, 1)),
+            soft_b_in=np.zeros(1),
+            soft_weights=np.ones(1),
+        )
+    assert calls == [(1, 1)]
+
+
 def test_real_phase_one_midpoint_is_not_an_original_band_witness() -> None:
     # Best possible residual is 1e-6, below Phase I's sqrt(atol) but not below atol.
     with pytest.raises(Refusal, match='original residual bands.*residual.*atol=1e-10'):

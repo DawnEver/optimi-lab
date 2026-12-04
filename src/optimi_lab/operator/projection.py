@@ -97,7 +97,11 @@ def bounded_projection(
         if np.any(-limits > atol):
             # Phase I must see only the original rows: even large, legal soft slacks must not affect feasibility.
             witness = active_set_qp(np.eye(n), start, a_in=inequalities, b_in=limits, tolerance=atol)
-            if not witness.feasible or np.any(inequalities @ witness.x - limits > atol):
+            if not witness.feasible:
+                return witness
+            if witness.x.shape != (n,) or not np.isfinite(witness.x).all():
+                refuse('soft projection phase-one witness must be finite and match the decision vector; inspect the QP')
+            if np.any(inequalities @ witness.x - limits > atol):
                 return witness
             start, spent = witness.x, witness.iterations
         slack = hinge(start)
