@@ -60,18 +60,23 @@ def _screen_vector(value: ArrayLike, name: str, width: int) -> np.ndarray:
     return vector
 
 
-def _range_difference(left: np.ndarray, right: np.ndarray, context: np.ndarray) -> np.ndarray:
-    """Normalize differences without overflowing intermediate subtractions."""
-    lo, hi = context.min(axis=0), context.max(axis=0)
+def _scaled_difference(left: np.ndarray, right: np.ndarray, scale: np.ndarray, half_scale: np.ndarray) -> np.ndarray:
+    """Divide a difference without requiring its unscaled subtraction to fit."""
     with np.errstate(over='ignore', divide='ignore', invalid='ignore', under='ignore'):
-        span = np.where(hi == lo, 1.0, hi - lo)
         delta = left - right
-        if np.isfinite(span).all() and np.isfinite(delta).all():
-            return delta / span
+        if np.isfinite(scale).all() and np.isfinite(delta).all():
+            return delta / scale
         # Half of each operand fits even when their difference would overflow.
-        large = ~np.isfinite(delta) | ~np.isfinite(span)
+        large = ~np.isfinite(delta) | ~np.isfinite(scale)
+        return np.where(large, (left * 0.5 - right * 0.5) / half_scale, delta / scale)
+
+
+def _range_difference(left: np.ndarray, right: np.ndarray, context: np.ndarray) -> np.ndarray:
+    lo, hi = context.min(axis=0), context.max(axis=0)
+    with np.errstate(over='ignore', under='ignore'):
+        span = np.where(hi == lo, 1.0, hi - lo)
         half_span = np.where(hi == lo, 0.5, hi * 0.5 - lo * 0.5)
-        return np.where(large, (left * 0.5 - right * 0.5) / half_span, delta / span)
+    return _scaled_difference(left, right, span, half_span)
 
 
 def context_features(context, objectives, feasible, points) -> np.ndarray:
@@ -155,8 +160,18 @@ class FittedScreen(_FittedScreenFields):
         return cls(columns, mean, scale, weights, bias, float(np.quantile(positive, 1 - recall, method='lower')))
 
     def probability(self, features) -> np.ndarray:
-        normalized = (np.asarray(features)[:, self.columns] - self.mean) / self.scale
-        return np.exp(-np.logaddexp(0, -(normalized @ self.weights + self.bias)))
+        x = np.asarray(features, dtype=float)
+        if x.ndim != 2 or x.shape[1] != 3 or not np.isfinite(x).all():
+            refuse('screening probability needs three finite features per candidate')
+        active = self.weights != 0.0
+        scale = self.scale[active]
+        with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+            normalized = _scaled_difference(x[:, self.columns][:, active], self.mean[active], scale, scale * 0.5)
+            logit = normalized @ self.weights[active] + self.bias
+        if not np.isfinite(logit).all():
+            refuse('screening logits do not fit; rescale the active features or refit the screen')
+        with np.errstate(under='ignore'):
+            return np.exp(-np.logaddexp(0, -logit))
 
     def as_dict(self) -> dict:
         return {

@@ -85,6 +85,21 @@ def test_invalid_fitted_dimensions_are_refused():
         FittedScreen((0,), [0.0], [1.0], [1.0, 2.0], 0.0, 0.5)
 
 
+def test_fitted_probability_preserves_a_representable_standardized_difference() -> None:
+    screen = FittedScreen((0, 1), [-1e308, -1e308], [1e308, 1e-300], [1.0, 0.0], 0.0, 0.5)
+    with np.errstate(all='raise'):
+        probability = screen.probability([[1e308, 1e308, 0.0]])
+    np.testing.assert_allclose(probability, [1 / (1 + np.exp(-2.0))])
+
+
+def test_fitted_screen_refuses_bad_features_or_an_unrepresentable_active_logit() -> None:
+    screen = FittedScreen((0,), [-1e308], [1e-300], [1.0], 0.0, 0.5)
+    with pytest.raises(Refusal, match='three finite'):
+        screen.probability([[0.0, np.nan, 0.0]])
+    with pytest.raises(Refusal, match='rescale.*features'):
+        screen.probability([[1e308, 0.0, 0.0]])
+
+
 def test_constructor_normalizes_columns_and_owns_read_only_float_vectors() -> None:
     columns = [2]
     mean, scale, weights = np.array([5]), np.array([2]), np.array([3])
