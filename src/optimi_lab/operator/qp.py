@@ -9,10 +9,11 @@ Multiplier signs: ``H x + g + A_eq^T y + A_in^T z = 0`` with ``z >= 0``.
   equality-constrained QP on the working set by the null-space method (see :func:`_null_space_step`); a blocking constraint
   is added, a constraint with a negative multiplier is dropped. A blocking row numerically dependent on
   the working rows (a degenerate vertex: a box bound and a parallel linearized floor active together)
-  is never added -- it is implied there to :data:`_DEPENDENT` relative precision, and adding it would
-  make the KKT system singular or its multipliers cycle between the parallel pair. An infeasible start is first moved to a feasible
-  one by a phase-1 QP in ``(x, t)``; when the constraints admit no point the least-violating point
-  is returned with ``feasible=False`` -- never presented as a solution.
+  is never added -- it is implied to the numerical rank tolerance, and adding it would make the KKT
+  system singular. Nearly parallel but distinct blockers remain eligible. An infeasible start is first moved to a feasible
+  one by a phase-1 QP in ``(x, t)``. Its candidate must satisfy the original rows at the requested
+  residual tolerance before phase 2 and at return; ``feasible=False`` means no feasible witness was returned,
+  not an infeasibility certificate.
 * :func:`bound_qp` is Bertsekas' projected Newton method: a Newton step on the variables not held at a
   bound (conjugate gradients, numerics-lab), searched along the projected arc by backtracking
   (numerics-lab). It needs ``H`` positive definite and refuses otherwise.
@@ -33,11 +34,10 @@ from optimi_lab.core.errors import refuse
 
 __all__ = ['QPSolution', 'active_set_qp', 'bound_qp']
 
-#: Phase-1 regularization: small enough that a feasible point is always preferred to any violation.
+#: Phase-1 proximal regularization. Its minimizer is only a candidate feasibility witness.
 _PHASE_ONE_CURVATURE = 1e-6
-#: A row whose component outside the working rows' span is below this fraction of its own norm is
-#: dependent on them: sqrt(machine epsilon), past which the KKT solve keeps under half its digits.
-_DEPENDENT = float(np.sqrt(np.finfo(float).eps))
+#: Relative roundoff floor for the numerical rank of the active-row span.
+_RANK_EPSILON = float(np.finfo(float).eps)
 #: The Armijo constant of the projected search.
 _ARMIJO = 1e-4
 
@@ -62,11 +62,12 @@ def _vector(b: np.ndarray | None, m: int) -> np.ndarray:
 
 
 def _dependent(row: np.ndarray, rows: np.ndarray) -> bool:
-    """Whether *row* lies in the span of *rows* to :data:`_DEPENDENT` of its own norm."""
+    """Whether *row* is indistinguishable from the span of *rows* at numerical rank precision."""
     if not rows.shape[0]:
         return False
     coefficients = np.linalg.lstsq(rows.T, row, rcond=None)[0]
-    return float(np.linalg.norm(row - rows.T @ coefficients)) <= _DEPENDENT * float(np.linalg.norm(row))
+    tolerance = _RANK_EPSILON * max(rows.shape) * float(np.linalg.norm(row))
+    return float(np.linalg.norm(row - rows.T @ coefficients)) <= tolerance
 
 
 def _null_space_step(h: np.ndarray, rows: np.ndarray, gradient: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -124,6 +125,25 @@ def _working_set(
     return None
 
 
+def _restore_phase_one(x, a_eq, b_eq, a_in, b_in, *, tolerance) -> np.ndarray:
+    """Try a minimum-norm correction to the original rows, not the slack-augmented rows."""
+    rows = a_eq
+    excess = a_in @ x - b_in
+    residual = b_eq - a_eq @ x
+    if not (np.isfinite(x).all() and np.isfinite(excess).all() and np.isfinite(residual).all()):
+        return x
+    for index in np.flatnonzero(excess > tolerance):
+        if not _dependent(a_in[index], rows):
+            rows = np.vstack([rows, a_in[index]])
+            residual = np.append(residual, -excess[index])
+    if not rows.shape[0]:
+        return x
+    try:
+        return x + solve_kkt(np.eye(x.size), rows, np.zeros(x.size), residual).x
+    except LinearSolveError:
+        return x
+
+
 def active_set_qp(
     h: np.ndarray,
     g: np.ndarray,
@@ -141,6 +161,18 @@ def active_set_qp(
     n = g.size
     a_eq, a_in = _matrix(a_eq, n), _matrix(a_in, n)
     b_eq, b_in = _vector(b_eq, a_eq.shape[0]), _vector(b_in, a_in.shape[0])
+
+    def feasible(candidate: np.ndarray) -> bool:
+        with np.errstate(over='ignore', invalid='ignore'):
+            equal = np.abs(a_eq @ candidate - b_eq)
+            inequality = a_in @ candidate - b_in
+        return bool(
+            np.isfinite(candidate).all()
+            and np.isfinite(inequality).all()
+            and np.all(equal <= tolerance)
+            and np.all(inequality <= tolerance)
+        )
+
     if a_eq.shape[0] and np.linalg.matrix_rank(a_eq) < a_eq.shape[0]:
         refuse(f'the {a_eq.shape[0]} equality rows have rank {np.linalg.matrix_rank(a_eq)}; drop the dependent ones')
     limit = 10 * (n + a_eq.shape[0] + a_in.shape[0]) + 10 if max_iterations is None else max_iterations
@@ -150,9 +182,11 @@ def active_set_qp(
     excess = float(np.max(a_in @ x - b_in, initial=0.0))
     spent = 0
     if excess > tolerance:
-        # Phase 1 in (x, t): minimize t (+ a vanishing proximal term) with A_in x - t <= b_in, t >= 0.
+        # Phase 1 in (x, t): penalize t with A_in x - t <= b_in, t >= 0.
+        # Scale the slack price with the initial violation: otherwise a fixed price loses to
+        # the quadratic proximal cost as the distance to even a single hard bound grows.
         h1 = _PHASE_ONE_CURVATURE * np.eye(n + 1)
-        g1 = np.concatenate([-_PHASE_ONE_CURVATURE * x, [1.0]])
+        g1 = np.concatenate([-_PHASE_ONE_CURVATURE * x, [1.0 + _PHASE_ONE_CURVATURE * excess]])
         a1_eq = np.hstack([a_eq, np.zeros((a_eq.shape[0], 1))])
         a1_in = np.vstack([np.hstack([a_in, -np.ones((a_in.shape[0], 1))]), np.eye(1, n + 1, n) * -1.0])
         b1_in = np.concatenate([b_in, [0.0]])
@@ -161,10 +195,15 @@ def active_set_qp(
             h1, g1, a1_eq, a1_in, b1_in, x=start, tolerance=tolerance, max_iterations=limit
         )
         x = found[:n]
-        if found[n] > np.sqrt(tolerance):
-            return QPSolution(x, np.zeros(a_eq.shape[0]), np.zeros(a_in.shape[0]), False, spent)
+        if not feasible(x):
+            restored = _restore_phase_one(x, a_eq, b_eq, a_in, b_in, tolerance=tolerance)
+            if feasible(restored):
+                x = restored
+    if not feasible(x):
+        return QPSolution(x, np.zeros(a_eq.shape[0]), np.zeros(a_in.shape[0]), False, spent)
     x, y, z, iterations = _working_set(h, g, a_eq, a_in, b_in, x=x, tolerance=tolerance, max_iterations=limit)
-    return QPSolution(x, y, z, True, spent + iterations)
+    valid = feasible(x)
+    return QPSolution(x, y if valid else np.zeros_like(y), z if valid else np.zeros_like(z), valid, spent + iterations)
 
 
 def bound_qp(
