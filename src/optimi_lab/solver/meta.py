@@ -18,6 +18,7 @@ takes as ``initial=``: its constrained Pareto ranking, crowding broken, best fir
 same record a re-asked design is answered from that record rather than evaluated again.
 """
 
+import operator
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 import numpy as np
@@ -129,26 +130,45 @@ def ipop_cmaes(
 
 
 class _Capped:
-    """*solver* asked no more than *evaluations* actions; done once that many are told, keeping what was told."""
+    """Cap a stage's asks and keep what was told, without taking over the run's identity cache."""
 
-    def __init__(self, solver: Solver, evaluations: int) -> None:
+    def __init__(self, solver: Solver, evaluations: int, *, distinct: bool, repeat_limit: int | None) -> None:
         if evaluations < 1:
             refuse(f'evaluations must be at least 1, got {evaluations!r}')
         self._solver, self._cap = solver, evaluations
+        self._distinct = distinct
+        self._repeat_limit = repeat_limit
         self._asked = 0
+        self._pending = 0
+        self._seen: set[str] = set()
+        self._decided: set[str] = set()
+        self._repeats = 0
         self.results: list[Result] = []
 
     def ask(self, capacity: int) -> Sequence[Action]:
         actions = self._solver.ask(min(capacity, self._cap - self._asked)) if self._asked < self._cap else []
-        self._asked += len(actions)
+        if self._distinct:
+            keys = {action.identity.key for action in actions}
+            self._repeats = self._repeats + len(actions) if keys and keys <= self._decided else 0
+            self._seen.update(keys)
+            self._asked = len(self._seen)
+            self._pending += len(actions)
+        else:
+            self._asked += len(actions)
         return actions
 
     def tell(self, results: Sequence[Result]) -> None:
         self.results.extend(results)
+        if self._distinct:
+            self._pending -= len(results)
+            self._decided.update(r.action.identity.key for r in results if r.cell.status.decided)
         self._solver.tell(results)
 
     @property
     def done(self) -> bool:
+        if self._distinct:
+            stalled = self._repeat_limit is not None and self._repeats >= self._repeat_limit
+            return self._pending == 0 and (self._asked >= self._cap or stalled or self._solver.done)
         return len(self.results) >= self._cap or self._solver.done
 
 
@@ -160,11 +180,21 @@ def memetic(
     evaluations: int,
     refine: Callable[[Problem, Capability, Mapping[str, object]], Solver],
     polish: int = 1,
+    distinct_exploration: bool = False,
+    repeat_limit: int | None = None,
 ) -> Chain:
     """*explore* for *evaluations* actions, then ``refine(problem, capability, start)`` from its *polish* best designs.
 
     "Best" is the constrained Pareto ranking with crowding broken (as :func:`warm_start`), over the complete
     results the exploration was told; the refinements run one after another, the best design's first.
+
+    With *distinct_exploration*, count action identities rather than asks and keep the last complete
+    observation of each action. Then rank those observations by constrained front and crowding before
+    taking the first ranked observation per canonical design. Replicates count as distinct evaluations
+    but not distinct starts. The run's existing cache still tells repeated results in place.
+    *repeat_limit* optionally ends distinct exploration after that many asks across consecutive
+    batches containing only already-decided actions, even before spending its cap. By default
+    (``None``) no such cutoff is applied.
 
     Raises:
         Refusal: the exploration told no complete result -- there is no design to refine from.
@@ -172,20 +202,51 @@ def memetic(
     """
     if polish < 1:
         refuse(f'polish must be at least 1, got {polish!r}')
-    head = _Capped(explore, evaluations)
+    if repeat_limit is not None:
+        if isinstance(repeat_limit, (bool, np.bool_)):
+            refuse('repeat_limit must be a positive integer')
+        try:
+            repeat_limit = operator.index(repeat_limit)
+        except TypeError:
+            refuse('repeat_limit must be a positive integer')
+        if repeat_limit < 1:
+            refuse('repeat_limit must be a positive integer')
+        if not distinct_exploration:
+            refuse('repeat_limit requires distinct_exploration')
+    head = _Capped(explore, evaluations, distinct=distinct_exploration, repeat_limit=repeat_limit)
 
     def stages() -> Iterator[Solver]:
         yield head
         complete = [r for r in head.results if r.cell.status is Status.OK]
+        if distinct_exploration:
+            complete = list({r.action.identity.key: r for r in complete}.values())
         if not complete:
             refuse(
                 f'the exploration told no complete design in its {len(head.results)} evaluation(s); nothing to refine'
             )
         values, violation = score_rows(problem, None, complete)
-        for index in crowding_select(values, min(polish, len(complete)), violation=violation):
+        selected = (
+            _distinct_start_rows(problem, complete, values, violation, polish)
+            if distinct_exploration
+            else crowding_select(values, min(polish, len(complete)), violation=violation)
+        )
+        for index in selected:
             yield refine(problem, capability, complete[index].action.design)
 
     return Chain(stages())
+
+
+def _distinct_start_rows(
+    problem: Problem, complete: Sequence[Result], values: np.ndarray, violation: np.ndarray, count: int
+) -> np.ndarray:
+    """Filter the global ranking without re-ranking the surviving representatives."""
+    designs = [problem.identify(result.action.design).key for result in complete]
+    chosen: dict[str, int] = {}
+    for index in crowding_select(values, len(complete), violation=violation, order_full_fronts=True):
+        chosen.setdefault(designs[index], int(index))
+        if len(chosen) == count:
+            break
+    return np.array(list(chosen.values()), dtype=np.intp)
 
 
 def warm_start(archive: Archive, n: int, embedding: Embedding | None = None) -> np.ndarray:
