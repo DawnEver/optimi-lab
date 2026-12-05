@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from types import MappingProxyType
 
 import numpy as np
@@ -12,7 +14,7 @@ from optimi_lab.core.errors import refuse
 from optimi_lab.operator.projection import projection_equalities
 from optimi_lab.operator.qp import active_set_qp
 
-__all__ = ['RestorationRows']
+__all__ = ['ProjectionResult', 'ProjectionStop', 'RestorationRows', 'staged_projection']
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -109,9 +111,10 @@ def _restore_direction(
     # A small proximal term makes ties select the least movement and satisfies
     # the shared solver's positive-curvature contract on any working null space.
     h = 1e-6 * np.eye(n + m)
+    prices = np.array([len(group) for group, active in zip(rows.members, soft, strict=True) if active])
     result = active_set_qp(
         h,
-        np.concatenate((np.zeros(n), np.ones(m))),
+        np.concatenate((np.zeros(n), prices)),
         a_eq=a_eq,
         b_eq=b_eq,
         a_in=np.vstack((box, hinges, nonnegative)),
@@ -120,3 +123,155 @@ def _restore_direction(
         tolerance=atol,
     )
     return result.x[:n] if result.feasible else None
+
+
+class ProjectionStop(StrEnum):
+    """Why the staged projection stopped; only FEASIBLE confirms all rows hold."""
+
+    FEASIBLE = 'feasible'
+    STALLED = 'stalled'
+    CAPPED = 'capped'
+    DEADLINE = 'deadline'
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectionResult:
+    """Last accepted point, number of QP steps attempted, and stop reason."""
+
+    x: np.ndarray
+    steps: int
+    stop: ProjectionStop
+
+
+def staged_projection(
+    rows: Callable[[np.ndarray], RestorationRows],
+    x0: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+    *,
+    stages: Sequence[Sequence[int]],
+    baseline: np.ndarray | None = None,
+    equalities: tuple[np.ndarray, np.ndarray] | None = None,
+    atol: float = 1e-10,
+    radius: float = 1.0,
+    max_steps: int = 50,
+    max_backtracks: int = 20,
+    seconds: float | None = None,
+) -> ProjectionResult:
+    """Restore feasibility using ordered free-coordinate subsets and the shared QP.
+
+    *baseline* is the immutable original point used only to establish nonlinear
+    shortfall allowances. It can lie outside the current move box. A hard row
+    never gets such an allowance. An affine equality must already hold at *x0*
+    and is preserved by the directions and independently checked on each trial.
+    """
+    x, lo, hi = (np.array(value, dtype=float) for value in (x0, lower, upper))
+    n = x.size
+    if (
+        not n
+        or x.shape != (n,)
+        or lo.shape != x.shape
+        or hi.shape != x.shape
+        or not np.isfinite(x).all()
+        or not np.all((lo <= x) & (x <= hi))
+    ):
+        refuse('staged projection needs a finite nonempty start inside its ordered bounds')
+    if not np.isfinite(atol) or atol < 0.0 or not np.isfinite(radius) or radius <= 0.0:
+        refuse('staged projection needs a finite nonnegative tolerance and positive finite move radius')
+    if type(max_steps) is not int or max_steps < 0 or type(max_backtracks) is not int or max_backtracks < 0:
+        refuse('staged projection needs nonnegative integer limits on steps and backtracks')
+    if seconds is not None and (not np.isfinite(seconds) or seconds < 0.0):
+        refuse('staged projection needs a nonnegative finite time allowance')
+    subsets = tuple(tuple(indices) for indices in stages)
+    for indices in subsets:
+        if (
+            not indices
+            or any(type(i) is not int or not 0 <= i < n for i in indices)
+            or len(set(indices)) != len(indices)
+        ):
+            refuse('staged projection needs nonempty subsets of distinct in-range coordinate indices')
+    if not subsets:
+        refuse('staged projection needs at least one free-coordinate subset')
+
+    original = x.copy() if baseline is None else np.array(baseline, dtype=float)
+    if original.shape != x.shape or not np.isfinite(original).all():
+        refuse('the original restoration baseline must be finite and match the start shape')
+    affine = None
+    if equalities is not None:
+        a, b = (np.array(value, dtype=float) for value in equalities)
+        orthogonal, _ = projection_equalities(a, b, atol=atol)
+        if a.shape[1] != n or not np.all(np.abs(a @ x - b) <= atol):
+            refuse('held affine equalities must hold at the restoration start; supply an affine-feasible seed')
+        equalities = a, b
+        affine = orthogonal, np.zeros(len(orthogonal))
+
+    def snapshot(point: np.ndarray) -> RestorationRows:
+        found = rows(point.copy())
+        if found.jacobian.shape[1] != n:
+            refuse('each restoration Jacobian must have one column per design coordinate')
+        return found
+
+    started = time.monotonic()
+    steps = 0
+
+    def expired() -> bool:
+        return seconds is not None and time.monotonic() - started >= seconds
+
+    if expired():
+        return ProjectionResult(x, steps, ProjectionStop.DEADLINE)
+    current = snapshot(x)
+    fixed_allowance = _baseline_allowances(current if np.array_equal(original, x) else snapshot(original))
+    for indices in subsets:
+        free = np.zeros(n, dtype=bool)
+        free[list(indices)] = True
+        while True:
+            if expired():
+                return ProjectionResult(x, steps, ProjectionStop.DEADLINE)
+            if np.all(current.residual <= atol):
+                return ProjectionResult(x, steps, ProjectionStop.FEASIBLE)
+            if steps >= max_steps:
+                return ProjectionResult(x, steps, ProjectionStop.CAPPED)
+            with np.errstate(over='ignore'):
+                down = np.where(free, np.maximum(lo - x, -radius), 0.0)
+                up = np.where(free, np.minimum(hi - x, radius), 0.0)
+            step = _restore_direction(
+                current, _row_allowances(current, fixed_allowance), down, up, equalities=affine, atol=atol
+            )
+            steps += 1
+            if expired():
+                break
+            if step is None or not (np.abs(step).max() > atol):
+                break
+            before = _shortfall(current.residual, current.members)
+            predicted = before - _shortfall(current.residual + current.jacobian @ step, current.members)
+            if not predicted > atol:
+                break
+            for attempt in range(max_backtracks + 1):
+                if expired():
+                    return ProjectionResult(x, steps, ProjectionStop.DEADLINE)
+                fraction = 0.5**attempt
+                with np.errstate(over='ignore'):
+                    trial = x + fraction * step
+                if not np.isfinite(trial).all() or not np.all((lo <= trial) & (trial <= hi)):
+                    continue
+                if equalities is not None and not np.all(np.abs(equalities[0] @ trial - equalities[1]) <= atol):
+                    continue
+                updated = snapshot(trial)
+                if expired():
+                    break
+                if np.any(updated.residual > _row_allowances(updated, fixed_allowance) + atol):
+                    continue
+                if before - _shortfall(updated.residual, updated.members) >= 1e-4 * fraction * predicted:
+                    x, current = trial, updated
+                    break
+            else:
+                break
+    return ProjectionResult(x, steps, ProjectionStop.DEADLINE if expired() else ProjectionStop.STALLED)
+
+
+def _shortfall(residual: np.ndarray, members: tuple[tuple[str, ...], ...]) -> float:
+    # Counting original names makes the L1 merit invariant to deduping equal rows.
+    merit = sum(len(group) * max(0.0, float(value)) for group, value in zip(members, residual, strict=True))
+    if not np.isfinite(merit):
+        refuse('staged restoration merit is outside the finite range; rescale the residuals')
+    return float(merit)
