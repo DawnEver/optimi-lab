@@ -156,11 +156,31 @@ def active_set_qp(
     tolerance: float = 1e-10,
     max_iterations: int | None = None,
 ) -> QPSolution:
-    """Solve the QP from *x0* (zeros by default; it need not be feasible). See the module docstring."""
+    """Solve from a finite *x0* (zeros by default; it need not be feasible).
+
+    Nonfinite inputs and an invalid residual tolerance are refused before either phase of the solve.
+    """
+    if not np.isfinite(tolerance) or tolerance < 0.0:
+        refuse('the QP residual tolerance must be finite and nonnegative')
     h, g = np.asarray(h, dtype=float), np.asarray(g, dtype=float)
     n = g.size
+    if g.shape != (n,) or h.shape != (n, n):
+        refuse('the QP Hessian must be square and match the linear term vector')
     a_eq, a_in = _matrix(a_eq, n), _matrix(a_in, n)
     b_eq, b_in = _vector(b_eq, a_eq.shape[0]), _vector(b_in, a_in.shape[0])
+    for name, data in (
+        ('Hessian', h),
+        ('linear term', g),
+        ('equality rows', a_eq),
+        ('equality right-hand side', b_eq),
+        ('inequality rows', a_in),
+        ('inequality right-hand side', b_in),
+    ):
+        if not np.isfinite(data).all():
+            refuse(f'the QP {name} must be finite')
+    x = np.zeros(n) if x0 is None else np.asarray(x0, dtype=float).copy()
+    if x.shape != (n,) or not np.isfinite(x).all():
+        refuse('the QP initial point must be a finite vector matching the linear term')
 
     def feasible(candidate: np.ndarray) -> bool:
         with np.errstate(over='ignore', invalid='ignore'):
@@ -176,7 +196,6 @@ def active_set_qp(
     if a_eq.shape[0] and np.linalg.matrix_rank(a_eq) < a_eq.shape[0]:
         refuse(f'the {a_eq.shape[0]} equality rows have rank {np.linalg.matrix_rank(a_eq)}; drop the dependent ones')
     limit = 10 * (n + a_eq.shape[0] + a_in.shape[0]) + 10 if max_iterations is None else max_iterations
-    x = np.zeros(n) if x0 is None else np.asarray(x0, dtype=float).copy()
     if a_eq.shape[0]:
         x = solve_kkt(np.eye(n), a_eq, x, b_eq).x
     excess = float(np.max(a_in @ x - b_in, initial=0.0))

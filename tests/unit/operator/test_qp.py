@@ -85,6 +85,22 @@ def test_phase_one_does_not_certify_residuals_between_tolerance_and_its_square_r
     assert 0.0 <= found.x[0] <= 1e-6
 
 
+@pytest.mark.parametrize('tolerance', [np.nan, np.inf, -1.0])
+def test_active_set_qp_refuses_an_invalid_residual_tolerance(tolerance: float) -> None:
+    with pytest.raises(Refusal, match='tolerance must be finite and nonnegative'):
+        active_set_qp(np.eye(1), np.array([-1.0]), tolerance=tolerance)
+
+
+def test_active_set_qp_refuses_a_nonfinite_start_instead_of_reporting_no_witness() -> None:
+    with pytest.raises(Refusal, match='initial point must be a finite vector'):
+        active_set_qp(np.eye(1), np.zeros(1), x0=np.array([np.nan]))
+
+
+def test_active_set_qp_refuses_a_nonfinite_rhs_instead_of_reporting_no_witness() -> None:
+    with pytest.raises(Refusal, match='inequality right-hand side must be finite'):
+        active_set_qp(np.eye(1), np.zeros(1), a_in=np.eye(1), b_in=np.array([np.inf]))
+
+
 def test_phase_one_does_not_prefer_slack_to_reaching_a_far_feasible_bound() -> None:
     found = active_set_qp(np.eye(1), np.zeros(1), a_in=np.array([[-1.0]]), b_in=np.array([-2e6]), x0=np.zeros(1))
     assert found.feasible
