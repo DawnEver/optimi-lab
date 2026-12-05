@@ -126,6 +126,20 @@ def test_checkpoint_restores_the_same_accepted_trajectory_and_result(
     np.testing.assert_array_equal(actual.physical, expected.physical)
 
 
+@pytest.mark.parametrize('field', ['scale', 'design'])
+def test_checkpoint_refuses_numbers_outside_float_range_before_physics(field: str) -> None:
+    state = _interrupted(Toy(), 'oc', boundary=False)
+    oversized = 10**400  # A valid JSON integer, not a finite float.
+    if field == 'design':
+        state[field][0] = oversized
+    else:
+        state[field] = oversized
+    consumer = Toy()
+    with pytest.raises(Refusal, match='invalid topology checkpoint state'):
+        _run(consumer, 'oc', resume=state)
+    assert not consumer.evaluated
+
+
 @pytest.mark.parametrize('change', ['cells', 'move', 'case', 'optimizer'])
 def test_checkpoint_refuses_a_different_problem_before_any_physics(change: str) -> None:
     state = _interrupted(Toy(), 'mma', boundary=False)
