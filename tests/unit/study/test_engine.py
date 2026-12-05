@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,7 @@ from study_toys import AXES, PROBLEM, READINGS, SPACE, Codec, Publisher, Toy
 from optimi_lab.core import SampleSpec
 from optimi_lab.core.errors import Refusal
 from optimi_lab.oracle import Action, Capability, Information, Result
-from optimi_lab.policy import RouteChoice, surrogate_candidates
+from optimi_lab.policy import FittedScreen, RouteChoice, ScreeningRule, surrogate_candidates
 from optimi_lab.problem import Explicit, Fidelity, Level, Objective, Problem, Real, Relation, Space
 from optimi_lab.solver import build_solver
 from optimi_lab.solver.evolutionary import nsga2
@@ -178,6 +179,34 @@ def test_a_screening_router_spends_no_solve_and_steering_needs_an_sbx_solver(tmp
     assert statuses == {Status.OK, Status.SCREENED}
     with pytest.raises(Refusal, match='nsga2 or nsga3'):
         search(PROBLEM, Toy(), Record(tmp_path / 's.jsonl'), algorithm='mode', initial=START, variation=lambda _r: None)
+
+
+def test_study_search_runs_a_restored_fitted_screen_without_paying_for_screened_points(tmp_path: Path) -> None:
+    # An unattainable threshold forces one survivor after the unscreened initial batch.
+    screen = FittedScreen((1, 2), [0.0, 0.0], [1.0, 1.0], [1.0, 1.0], 0.0, 1.0)
+    artifact = tmp_path / 'screen.json'
+    artifact.write_text(json.dumps(screen.as_dict()), encoding='utf-8')
+    runs = []
+    for index, fitted in enumerate((screen, FittedScreen.from_file(artifact))):
+        toy = Toy()
+        router = ScreeningRule(PROBLEM, fitted)
+        searched = search(
+            PROBLEM,
+            toy,
+            Record(tmp_path / f'screen-{index}.jsonl'),
+            initial=START,
+            generations=1,
+            seed=3,
+            router=router,
+        )
+        assert searched.search_refusal is None
+        assert router.forced == 1
+        assert len(toy.published) == len(START) + 1
+        np.testing.assert_allclose(toy.published[: len(START)], START)
+        rows = searched.ordered_results()
+        assert any(row.cell.status is Status.SCREENED for row in rows)
+        runs.append((toy.published, [(row.action.identity.key, row.cell.status) for row in rows]))
+    assert runs[0] == runs[1]
 
 
 def test_evaluate_reuses_decided_results_and_counts_what_it_solved(tmp_path: Path) -> None:
