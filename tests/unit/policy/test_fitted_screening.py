@@ -123,3 +123,26 @@ def test_threshold_is_the_lower_quantile_of_positive_training_probabilities(tmp_
     path = tmp_path / 'policy.json'
     path.write_text(json.dumps(fitted.as_dict()), encoding='utf-8')
     np.testing.assert_array_equal(FittedScreen.from_file(path).probability(features), fitted.probability(features))
+
+
+def test_restoring_a_screen_refuses_a_missing_field_by_name() -> None:
+    data = FittedScreen((0,), [0.0], [1.0], [1.0], 0.0, 0.5).as_dict()
+    del data['threshold']
+    with pytest.raises(Refusal, match='fitted screen.*threshold'):
+        FittedScreen.from_dict(data)
+
+
+def test_restoring_a_screen_refuses_malformed_state_and_retains_specific_validation() -> None:
+    data = FittedScreen((0,), [0.0], [1.0], [1.0], 0.0, 0.5).as_dict()
+    with pytest.raises(Refusal, match='fitted screen.*numeric'):
+        FittedScreen.from_dict({**data, 'bias': 'not a number'})
+    with pytest.raises(Refusal, match='scales must be positive'):
+        FittedScreen.from_dict({**data, 'scale': [0.0]})
+
+
+@pytest.mark.parametrize(('payload', 'reason'), [('[]', 'JSON object'), ('{', 'valid UTF-8 JSON')])
+def test_screen_file_refuses_a_malformed_document(tmp_path, payload: str, reason: str) -> None:
+    path = tmp_path / 'policy.json'
+    path.write_text(payload, encoding='utf-8')
+    with pytest.raises(Refusal, match=reason):
+        FittedScreen.from_file(path)
