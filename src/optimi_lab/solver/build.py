@@ -28,7 +28,7 @@ from optimi_lab.solver.fidelity_bo import mfbo
 from optimi_lab.solver.gradient import GradientSolver
 from optimi_lab.solver.mads import mads
 from optimi_lab.solver.map_elites import descriptors_of, map_elites
-from optimi_lab.solver.meta import ipop_cmaes, multistart, scalarisation_scan
+from optimi_lab.solver.meta import Capped, ipop_cmaes, memetic, multistart, scalarisation_scan
 from optimi_lab.solver.model_trust_region import model_trust_region
 from optimi_lab.solver.pareto_bo import ehvi, nehvi, parego
 from optimi_lab.solver.prescreened import prescreened
@@ -81,6 +81,7 @@ _FACTORIES: Final[Mapping[str, Callable[..., Solver]]] = MappingProxyType({
 #: Settings a solver cannot run without and no default can stand in for.
 _REQUIRED: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
     'map_elites': ('descriptors',),
+    'memetic': ('refine_evaluations',),
     'multistart': ('local',),
     'rnsga3': ('aspiration',),
     'scalarisation_scan': ('local', 'weights'),
@@ -152,6 +153,16 @@ def build_solver(
         extra['aspiration'] = np.asarray(extra['aspiration'], dtype=float)
     if 'descriptors' in extra:
         extra['descriptors'] = descriptors_of(problem, extra['descriptors'])
+    if name == 'memetic':
+        return _memetic(
+            problem,
+            capability,
+            seed=seed,
+            population=population,
+            initial=initial,
+            generations=generations,
+            settings=extra,
+        )
     if name == 'rvea':
         extra['generations'] = generations
     robust = {'risk': risk, 'scenarios': scenarios, 'embedding': search_embedding(problem)}
@@ -170,6 +181,94 @@ def build_solver(
         initial=initial,
     )
     return _FACTORIES[name](problem, capability, seed=seed, **seeded, **extra)
+
+
+#: The memetic settings and their defaults; ``refine_evaluations`` is required (:data:`_REQUIRED`).
+_MEMETIC: Final[Mapping[str, object]] = MappingProxyType({
+    'explore': 'ga',
+    'explore_settings': None,
+    'refine': 'mads',
+    'refine_settings': None,
+    'refine_evaluations': None,
+    'polish': 1,
+    'land': None,
+    'distinct': True,
+    'repeat_limit': None,
+})
+
+
+def _memetic(
+    problem: Problem,
+    capability: Capability,
+    *,
+    seed: int,
+    population: int,
+    initial: np.ndarray | None,
+    generations: int,
+    settings: Mapping[str, object],
+) -> Solver:
+    """The NAMED memetic search: :func:`~optimi_lab.solver.meta.memetic` with each stage built by its own name.
+
+    ``explore`` (default ``ga``) is built as any registered solver over the same *population*, *initial* and
+    *generations*, and is told ``population * (generations + 1)`` designs. ``refine`` (default ``mads``) is a
+    local search -- a ``START`` walk, or a ``SLOPES`` gradient method reading the oracle's declared slopes --
+    run from each of the ``polish`` best explored designs in turn, each capped at ``refine_evaluations`` asks.
+    ``distinct`` (default on) counts the exploration's DISTINCT proposals and selects distinct starts: a GA
+    clone or a poll back onto a told point is answered from the run's cache, not spent (a v0 spline case spent
+    359 of 600 solves on repeats); ``repeat_limit`` ends an exploration that proposes only repeats.
+
+    ``land`` (default on for a walk) ends each walk on the closed-form surfaces it stopped next to
+    (:func:`~optimi_lab.solver.landing.refine`): a constrained optimum lies ON its active floor, which a
+    derivative-free walk reaches only to within its terminal mesh -- a precision the trajectory would decide.
+    A gradient method ends on its own KKT point, so landing one is refused rather than ignored.
+    """
+    if unknown := set(settings) - set(_MEMETIC):
+        refuse(f'unknown memetic settings {sorted(unknown)}; the memetic settings are {sorted(_MEMETIC)}')
+    declared = {**_MEMETIC, **settings}
+    refine_name, budget, land = declared['refine'], int(declared['refine_evaluations']), declared['land']
+    walks = sorted(key for key, seeding in SEEDING.items() if seeding in {Seeding.START, Seeding.SLOPES})
+    if refine_name not in walks:
+        refuse(f'memetic refines with a local search: settings.refine must name one of {walks}, got {refine_name!r}')
+    walk = SEEDING[refine_name] is Seeding.START
+    if land and not walk:
+        refuse(f'{refine_name} ends on its own KKT point; landing applies to a START walk -- drop settings.land')
+    refine_settings = dict(declared['refine_settings'] or {})
+    if walk:
+        refine_settings['landing'] = land is not False
+    explore = build_solver(
+        declared['explore'],
+        problem,
+        capability,
+        seed=seed,
+        population=population,
+        initial=initial,
+        generations=generations,
+        settings=declared['explore_settings'],
+    )
+
+    def refine(problem: Problem, capability: Capability, design: Mapping[str, object]) -> Solver:
+        local = build_solver(
+            refine_name,
+            problem,
+            capability,
+            seed=seed,
+            population=1,
+            initial=problem.space.encode(design)[None],
+            generations=budget - 1,
+            settings=refine_settings,
+        )
+        return local if walk else Capped(local, budget, distinct=False, repeat_limit=None)
+
+    return memetic(
+        problem,
+        capability,
+        explore=explore,
+        evaluations=population * (generations + 1),
+        refine=refine,
+        polish=declared['polish'],
+        distinct_exploration=declared['distinct'],
+        repeat_limit=declared['repeat_limit'],
+    )
 
 
 def _seeded(

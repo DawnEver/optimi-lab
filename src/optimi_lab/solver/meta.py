@@ -33,7 +33,7 @@ from optimi_lab.solver.cmaes import cmaes
 from optimi_lab.solver.protocol import Solver
 from optimi_lab.solver.scoring import score_rows
 
-__all__ = ['Chain', 'ipop_cmaes', 'memetic', 'multistart', 'restarts', 'scalarisation_scan', 'warm_start']
+__all__ = ['Capped', 'Chain', 'ipop_cmaes', 'memetic', 'multistart', 'restarts', 'scalarisation_scan', 'warm_start']
 
 
 class Chain:
@@ -129,8 +129,11 @@ def ipop_cmaes(
     return restarts(lambda k: cmaes(problem, capability, population=base * factor**k, seed=seed + k, **settings), count)
 
 
-class _Capped:
-    """Cap a stage's asks and keep what was told, without taking over the run's identity cache."""
+class Capped:
+    """Cap a stage's asks and keep what was told, without taking over the run's identity cache.
+
+    Every other attribute (``best``, ``design()``, ...) is the capped solver's own.
+    """
 
     def __init__(self, solver: Solver, evaluations: int, *, distinct: bool, repeat_limit: int | None) -> None:
         if evaluations < 1:
@@ -144,6 +147,9 @@ class _Capped:
         self._decided: set[str] = set()
         self._repeats = 0
         self.results: list[Result] = []
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._solver, name)
 
     def ask(self, capacity: int) -> Sequence[Action]:
         actions = self._solver.ask(min(capacity, self._cap - self._asked)) if self._asked < self._cap else []
@@ -213,7 +219,7 @@ def memetic(
             refuse('repeat_limit must be a positive integer')
         if not distinct_exploration:
             refuse('repeat_limit requires distinct_exploration')
-    head = _Capped(explore, evaluations, distinct=distinct_exploration, repeat_limit=repeat_limit)
+    head = Capped(explore, evaluations, distinct=distinct_exploration, repeat_limit=repeat_limit)
 
     def stages() -> Iterator[Solver]:
         yield head
