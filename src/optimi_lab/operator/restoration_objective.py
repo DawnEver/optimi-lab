@@ -26,9 +26,14 @@ def _objective_model(objective: _Objective, x: np.ndarray) -> tuple[float, np.nd
     eigen_floor = float(np.linalg.eigvalsh(h / scale)[0]) if scale else 0.0
     if eigen_floor < -roundoff:
         refuse('projection objective curvature must be positive semidefinite')
-    # Positive curvature on the working null space is required by the common QP.
-    ridge = max(0.0, -eigen_floor) * scale + 8.0 * roundoff * max(1.0, scale)
-    h = h + ridge * np.eye(x.size)
+    # Add only the curvature missing from the common QP's working null space.
+    floor = eigen_floor * scale
+    target = 8.0 * roundoff * max(1.0, scale)
+    if floor < target:
+        with np.errstate(over='ignore'):
+            h += (target - floor) * np.eye(x.size)
+        if not np.isfinite(h).all():
+            refuse('QP-regularized projection curvature is outside the finite range; rescale the objective')
     return float(value), g, h
 
 

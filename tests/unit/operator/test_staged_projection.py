@@ -98,6 +98,22 @@ def test_an_indefinite_objective_model_is_refused_without_a_second_optimizer(cur
         staged_projection(rows, np.zeros(1), -np.ones(1), np.ones(1), stages=((0,),), objective=objective)
 
 
+def test_finite_positive_definite_curvature_needs_no_overflowing_ridge():
+    curvature = np.finfo(float).max
+
+    def rows(_x):
+        return RestorationRows((), np.empty(0), np.empty((0, 1)))
+
+    def objective(x):
+        distance = x - 0.25
+        return curvature * (0.5 * distance[0] ** 2), curvature * distance, np.array([[curvature]])
+
+    with np.errstate(over='raise'):
+        found = staged_projection(rows, np.zeros(1), -np.ones(1), np.ones(1), stages=((0,),), objective=objective)
+    assert found.stop is ProjectionStop.STATIONARY
+    np.testing.assert_allclose(found.x, [0.25], atol=1e-12)
+
+
 def test_second_order_correction_accepts_a_curved_boundary_trial_before_objective_evaluation():
     def rows(x):
         return RestorationRows((('circle',),), np.array([x @ x - 1.0]), np.array([2.0 * x]), hard=np.array([True]))
