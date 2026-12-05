@@ -12,7 +12,7 @@ from learn_lab.models.classifier import LogisticRegression
 from learn_lab.validity import BoxEnvelope
 from numpy.typing import ArrayLike
 
-from optimi_lab.core import refuse
+from optimi_lab.core import Refusal, refuse
 from optimi_lab.oracle import Result
 from optimi_lab.policy.routing import RouteChoice, natural
 from optimi_lab.problem import Problem
@@ -185,13 +185,26 @@ class FittedScreen(_FittedScreenFields):
 
     @classmethod
     def from_dict(cls, data: Mapping):
-        return cls(
-            tuple(data['columns']), data['mean'], data['scale'], data['weights'], data['bias'], data['threshold']
-        )
+        if not isinstance(data, Mapping):
+            refuse('a fitted screen needs a JSON object of policy fields')
+        try:
+            return cls(data['columns'], data['mean'], data['scale'], data['weights'], data['bias'], data['threshold'])
+        except KeyError as error:
+            refuse(f'a fitted screen is missing {error.args[0]!r}; restore the complete saved policy')
+        except Refusal:
+            raise
+        except TypeError, ValueError, OverflowError:
+            refuse('a fitted screen needs numeric columns, vectors, bias and threshold; restore the saved policy')
 
     @classmethod
     def from_file(cls, path: Path):
-        return cls.from_dict(json.loads(path.read_text(encoding='utf-8')))
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except OSError:
+            refuse(f'cannot read the fitted screen at {path}; supply a readable saved policy')
+        except UnicodeError, json.JSONDecodeError:
+            refuse(f'the fitted screen at {path} needs valid UTF-8 JSON; restore the saved policy')
+        return cls.from_dict(data)
 
 
 class ScreeningRule:
