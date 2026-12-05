@@ -4,6 +4,8 @@
 * :class:`VariationPolicy` -- SBX/PM rates a :data:`VariationRule` updates per generation;
   :func:`build_steered_solver` drives an NSGA-II/III solver by one.
 * :class:`RoutingPolicy` -- a :data:`RouteRule` screens or routes each action of a :class:`ScreeningOracle`.
+* :class:`DecisionRouter` / :class:`DecisionVariation` -- a language model (through ai-lab) gates, ranks or picks
+  the fidelity of each action, or sets the variation (:mod:`~optimi_lab.policy.decision`).
 * :class:`DecidedReplay` -- the run replays decided outcomes only (never SCREENED or retryable ones).
 * surrogate steering -- a pool is fitted (:mod:`~optimi_lab.policy.surrogate_fit`), proposes
   (:mod:`~optimi_lab.policy.proposals`) and is gated (:mod:`~optimi_lab.policy.steering`): it chooses
@@ -11,6 +13,8 @@
 """
 
 from optimi_lab.policy.batches import Batches
+from optimi_lab.policy.decision import SKIP, DecisionRouter, Leg, Route
+from optimi_lab.policy.decision_variation import KEEP, SETTINGS, DecisionVariation
 from optimi_lab.policy.proposals import (
     FALLBACK_PROPOSALS,
     FEASIBLE_PROBABILITY,
@@ -53,17 +57,24 @@ __all__ = [
     'FEASIBLE_PROBABILITY',
     'GP_INTERVAL_COVERAGE',
     'GP_MAX_ROWS',
+    'KEEP',
     'MIN_SURROGATE_POINTS',
     'MODEL_SETTINGS',
+    'SETTINGS',
+    'SKIP',
     'STEERING_MODELS',
     'SURROGATE_POOL',
     'SURROGATE_STEERING_FLOOR_R2',
     'SURROGATE_STEERING_SEED_OFFSET',
     'Batches',
     'DecidedReplay',
+    'DecisionRouter',
+    'DecisionVariation',
     'Evaluated',
     'FittedScreen',
+    'Leg',
     'RandomScreen',
+    'Route',
     'RouteChoice',
     'RouteRule',
     'RoutingPolicy',

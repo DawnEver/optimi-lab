@@ -1,4 +1,4 @@
-"""The RUNTIME of `optimi_lab` is numpy, scipy, numerics-lab, learn-lab and `lab_commons.outcomes` -- checked.
+"""The RUNTIME of `optimi_lab` is numpy, scipy, numerics-lab, learn-lab, ai-lab and `lab_commons.outcomes` -- checked.
 
 PLAN II.1 (2026-10-17) moved lab-commons into the base install for ONE module: `lab_commons.outcomes`,
 the standard-library-only task-outcome vocabulary every engine shares. Any other lab-commons module
@@ -46,11 +46,14 @@ _ROOT: Final = Path(__file__).resolve().parents[2]
 _SRC: Final = _ROOT / 'src' / 'optimi_lab'
 
 #: The whole runtime dependency set. A sixth entry is a decision taken in this file, by name.
-RUNTIME: Final = frozenset({'numpy', 'scipy', 'lab-commons', 'numerics-lab', 'learn-lab'})
+RUNTIME: Final = frozenset({'numpy', 'scipy', 'lab-commons', 'numerics-lab', 'learn-lab', 'ai-lab'})
 
 #: The import roots those distributions provide, plus the package itself. scikit-learn left the
 #: runtime with P10 (plan R1, D58); learn-lab, the sixth entry (A1, 2026-11-07), owns every surrogate model.
 RUNTIME_IMPORT_ROOTS: Final = frozenset({
+    # ai-lab, the seventh entry (D50, 2026-12-05): the model strategies of `policy.decision` ask it, and it
+    # owns every vendor, key, ledger and money budget.
+    'ai_lab',
     'learn_lab',
     'numpy',
     'scipy',
