@@ -242,7 +242,13 @@ def bound_qp(
         jittered_cholesky(h, max_tries=0)
     except LinearSolveError:
         refuse('bound_qp needs a positive definite H; this one is not')
-    x = np.clip(0.5 * (lo + hi) if x0 is None else np.asarray(x0, dtype=float), lo, hi)
+    if x0 is None:
+        # Use the midpoint only for finite intervals. On open sides, project the origin instead.
+        seed = np.zeros_like(g)
+        np.add(0.5 * lo, 0.5 * hi, out=seed, where=np.isfinite(lo) & np.isfinite(hi))
+    else:
+        seed = np.asarray(x0, dtype=float)
+    x = np.clip(seed, lo, hi)
 
     def model(v: np.ndarray) -> float:
         return 0.5 * float(v @ h @ v) + float(g @ v)
