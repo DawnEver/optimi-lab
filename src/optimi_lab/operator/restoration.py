@@ -161,7 +161,8 @@ def staged_projection(
     max_steps: int = 50,
     max_backtracks: int = 20,
     seconds: float | None = None,
-    correct_trials: bool = True,
+    max_corrections: int = 3,
+    normalize: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> ProjectionResult:
     """Restore feasibility using ordered subsets, then optionally minimize an objective.
 
@@ -171,7 +172,8 @@ def staged_projection(
     and is preserved by the directions and independently checked on each trial.
     *objective* returns value, gradient and optional PSD curvature. It is only
     evaluated on points that already satisfy all nonlinear and affine rows.
-    *correct_trials* tries a bounded normal correction before backtracking.
+    *max_corrections* bounds normal corrections before backtracking; zero skips them.
+    Optional *normalize* maps each trial before admission, without relaxing any held coordinate or bound.
     """
     x, lo, hi = (np.array(value, dtype=float) for value in (x0, lower, upper))
     n = x.size
@@ -186,8 +188,8 @@ def staged_projection(
         refuse('staged projection needs a finite nonempty start inside its ordered bounds')
     if not np.isfinite(atol) or atol < 0.0 or not np.isfinite(radius) or radius <= 0.0:
         refuse('staged projection needs a finite nonnegative tolerance and positive finite move radius')
-    if type(max_steps) is not int or max_steps < 0 or type(max_backtracks) is not int or max_backtracks < 0:
-        refuse('staged projection needs nonnegative integer limits on steps and backtracks')
+    if any(type(limit) is not int or limit < 0 for limit in (max_steps, max_backtracks, max_corrections)):
+        refuse('staged projection needs nonnegative integer limits on steps, backtracks and corrections')
     if seconds is not None and (not np.isfinite(seconds) or seconds < 0.0):
         refuse('staged projection needs a nonnegative finite time allowance')
     subsets = _ordered_subsets(stages, n)
@@ -286,7 +288,8 @@ def staged_projection(
                     allowance=lambda row, feasible=feasible: 0.0 if feasible else _row_allowances(row, fixed_allowance),
                     expired=expired,
                     atol=atol,
-                    correct=correct_trials,
+                    max_corrections=max_corrections,
+                    normalize=normalize,
                 )
                 if admitted is None:
                     continue

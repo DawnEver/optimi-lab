@@ -108,7 +108,7 @@ def test_second_order_correction_accepts_a_curved_boundary_trial_before_objectiv
     bounds = (-2 * np.ones(2), 2 * np.ones(2))
     start = np.array([1.0, 0.0])
     options = {'stages': ((0, 1),), 'radius': 1 / 32, 'objective': objective, 'max_steps': 1, 'max_backtracks': 0}
-    uncorrected = staged_projection(rows, start, *bounds, **options, correct_trials=False)
+    uncorrected = staged_projection(rows, start, *bounds, **options, max_corrections=0)
     assert uncorrected.stop is ProjectionStop.STALLED
     np.testing.assert_array_equal(uncorrected.x, start)
     corrected = staged_projection(rows, start, *bounds, **options)
@@ -133,3 +133,30 @@ def test_a_later_subset_move_invalidates_stationarity_of_earlier_coordinates():
     joint = staged_projection(rows, np.zeros(2), *bounds, stages=((0,), (1,), (0, 1)), objective=objective)
     assert joint.stop is ProjectionStop.STATIONARY
     np.testing.assert_allclose(joint.x, [1.0, 1.0], atol=1e-10)
+
+
+def test_normalization_is_measured_and_cannot_write_an_inactive_coordinate():
+    seen = []
+
+    def rows(x):
+        seen.append(x.copy())
+        return RestorationRows((('min-x',),), np.array([0.5 - x[0]]), np.array([[-1.0, 0.0]]))
+
+    def admit_normalized_x(x):
+        x[0] += 0.1
+        return x
+
+    start = np.zeros(2)
+    bounds = (-np.ones(2), np.ones(2))
+    found = staged_projection(rows, start, *bounds, stages=((0,),), normalize=admit_normalized_x)
+    assert found.stop is ProjectionStop.FEASIBLE
+    np.testing.assert_allclose(found.x, [0.6, 0.0], atol=1e-10)
+    np.testing.assert_array_equal(start, [0.0, 0.0])
+
+    seen.clear()
+    inactive_move = np.array([0.0, 0.1])
+    rejected = staged_projection(
+        rows, start, *bounds, stages=((0,),), normalize=lambda x: x + inactive_move, max_backtracks=0
+    )
+    assert rejected.stop is ProjectionStop.STALLED
+    np.testing.assert_array_equal(seen, [[0.0, 0.0]])

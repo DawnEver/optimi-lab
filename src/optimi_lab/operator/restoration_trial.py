@@ -42,7 +42,8 @@ def _admitted_trial(
     allowance: Callable[[RestorationRows], np.ndarray | float],
     expired: Callable[[], bool],
     atol: float,
-    correct: bool,
+    max_corrections: int,
+    normalize: Callable[[np.ndarray], np.ndarray] | None,
 ) -> tuple[np.ndarray, RestorationRows] | None:
     """Try a model step, permitting a bounded normal correction before backtracking."""
     lo, hi = bounds
@@ -51,9 +52,14 @@ def _admitted_trial(
     radius = float(np.max(np.abs(step)))
     with np.errstate(over='ignore'):
         trial = x + np.where(fixed, 0.0, step)
-    correction_budget = 2 if correct else 0
-    for attempt in range(correction_budget + 1):
+    for attempt in range(max_corrections + 1):
         if expired() or not np.isfinite(trial).all() or not np.all((lo <= trial) & (trial <= hi)):
+            break
+        if normalize is not None:
+            trial = np.array(normalize(trial.copy()), dtype=float)
+            if trial.shape != x.shape or not np.isfinite(trial).all() or not np.all((lo <= trial) & (trial <= hi)):
+                break
+        if expired() or np.any(trial[fixed] != x[fixed]):
             break
         if equalities is not None and not np.all(np.abs(equalities[0] @ trial - equalities[1]) <= atol):
             break
@@ -67,7 +73,7 @@ def _admitted_trial(
         limit = allowance(updated)
         if np.all(updated.residual <= limit + atol):
             return trial, updated
-        if attempt == correction_budget:
+        if attempt == max_corrections:
             break
         lower = np.maximum(down - move, -radius - (move - step))
         upper = np.minimum(up - move, radius - (move - step))
