@@ -2,17 +2,32 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
 
+from optimi_lab.core.errors import refuse
 from optimi_lab.operator.qp import active_set_qp
 
 if TYPE_CHECKING:
     from optimi_lab.operator.restoration import RestorationRows
 
 __all__ = []
+
+
+def _ordered_subsets(stages: Sequence[Sequence[int]], width: int) -> tuple[tuple[int, ...], ...]:
+    subsets = tuple(tuple(indices) for indices in stages)
+    for indices in subsets:
+        if (
+            not indices
+            or any(type(i) is not int or not 0 <= i < width for i in indices)
+            or len(set(indices)) != len(indices)
+        ):
+            refuse('staged projection needs nonempty subsets of distinct in-range coordinate indices')
+    if not subsets:
+        refuse('staged projection needs at least one free-coordinate subset')
+    return subsets
 
 
 def _admitted_trial(

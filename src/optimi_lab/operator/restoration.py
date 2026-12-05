@@ -14,7 +14,7 @@ from optimi_lab.core.errors import refuse
 from optimi_lab.operator.projection import projection_equalities
 from optimi_lab.operator.qp import active_set_qp
 from optimi_lab.operator.restoration_objective import _Objective, _objective_direction, _objective_model
-from optimi_lab.operator.restoration_trial import _admitted_trial
+from optimi_lab.operator.restoration_trial import _admitted_trial, _ordered_subsets
 
 __all__ = ['ProjectionResult', 'ProjectionStop', 'RestorationRows', 'staged_projection']
 
@@ -190,16 +190,7 @@ def staged_projection(
         refuse('staged projection needs nonnegative integer limits on steps and backtracks')
     if seconds is not None and (not np.isfinite(seconds) or seconds < 0.0):
         refuse('staged projection needs a nonnegative finite time allowance')
-    subsets = tuple(tuple(indices) for indices in stages)
-    for indices in subsets:
-        if (
-            not indices
-            or any(type(i) is not int or not 0 <= i < n for i in indices)
-            or len(set(indices)) != len(indices)
-        ):
-            refuse('staged projection needs nonempty subsets of distinct in-range coordinate indices')
-    if not subsets:
-        refuse('staged projection needs at least one free-coordinate subset')
+    subsets = _ordered_subsets(stages, n)
 
     original = x.copy() if baseline is None else np.array(baseline, dtype=float)
     if original.shape != x.shape or not np.isfinite(original).all():
@@ -230,8 +221,8 @@ def staged_projection(
     current = snapshot(x)
     fixed_allowance = _baseline_allowances(current if np.array_equal(original, x) else snapshot(original))
     model = None
+    stationary: list[set[int]] = []
     for indices in subsets:
-        stationary = False
         free = np.zeros(n, dtype=bool)
         free[list(indices)] = True
         while True:
@@ -275,7 +266,8 @@ def staged_projection(
             if expired():
                 break
             if step is None or not (np.abs(step).max() > atol):
-                stationary = feasible and step is not None
+                if feasible and step is not None:
+                    stationary.append(set(indices))
                 break
             if not predicted > atol:
                 break
@@ -303,10 +295,12 @@ def staged_projection(
                 after = _shortfall(updated.residual, updated.members) if candidate_model is None else candidate_model[0]
                 if not expired() and before - after >= 1e-4 * fraction * predicted:
                     x, current, model = trial, updated, candidate_model
+                    stationary.clear()
                     break
             else:
                 break
-    stop = ProjectionStop.STATIONARY if stationary else ProjectionStop.STALLED
+    covered = all(any(checked.issuperset(indices) for checked in stationary) for indices in subsets)
+    stop = ProjectionStop.STATIONARY if covered else ProjectionStop.STALLED
     return ProjectionResult(x, steps, ProjectionStop.DEADLINE if expired() else stop)
 
 

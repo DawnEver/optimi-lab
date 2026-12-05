@@ -116,3 +116,20 @@ def test_second_order_correction_accepts_a_curved_boundary_trial_before_objectiv
     assert corrected.x[0] < start[0]
     assert corrected.x[1] > start[1]
     assert corrected.x @ corrected.x <= 1.0 + 1e-10
+
+
+def test_a_later_subset_move_invalidates_stationarity_of_earlier_coordinates():
+    def rows(_x):
+        return RestorationRows((), np.empty(0), np.empty((0, 2)))
+
+    def objective(x):
+        delta, y = x[0] - x[1], x[1] - 1.0
+        return delta**2 + y**2, np.array([2 * delta, 2 * (y - delta)]), np.array([[2.0, -2.0], [-2.0, 4.0]])
+
+    bounds = (-2 * np.ones(2), 2 * np.ones(2))
+    partial = staged_projection(rows, np.zeros(2), *bounds, stages=((0,), (1,)), objective=objective)
+    assert partial.stop is ProjectionStop.STALLED
+    np.testing.assert_allclose(partial.x, [0.0, 0.5], atol=1e-10)
+    joint = staged_projection(rows, np.zeros(2), *bounds, stages=((0,), (1,), (0, 1)), objective=objective)
+    assert joint.stop is ProjectionStop.STATIONARY
+    np.testing.assert_allclose(joint.x, [1.0, 1.0], atol=1e-10)
