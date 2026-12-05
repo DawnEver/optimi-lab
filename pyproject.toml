@@ -14,6 +14,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 description = ""
 readme = "README.md"
+# family CPython 3.14 pin (learn-lab #75, optimi-lab #238)
 requires-python = ">=3.14,<3.15"
 
 authors = [{ name = "Mingyang Bao" }]
@@ -99,7 +100,6 @@ directory = "output/cache/coverage/html"
 # Refer to https://docs.astral.sh/ruff/rules/
 # ===================
 [tool.ruff]
-target-version = "py314"
 line-length = 120
 cache-dir = "output/cache/ruff"
 unsafe-fixes = true
