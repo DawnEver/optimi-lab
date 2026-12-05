@@ -86,12 +86,13 @@ def test_objective_only_sees_feasible_points_and_held_affine_rows_do_not_move():
     np.testing.assert_allclose(found.x, [0.75, -0.75], atol=1e-10)
 
 
-def test_an_indefinite_objective_model_is_refused_without_a_second_optimizer():
+@pytest.mark.parametrize('curvature', [1e-200, 1.0, 1e200])
+def test_an_indefinite_objective_model_is_refused_without_a_second_optimizer(curvature):
     def rows(_x):
         return RestorationRows((), np.empty(0), np.empty((0, 1)))
 
     def objective(_x):
-        return 0.0, np.zeros(1), -np.eye(1)
+        return 0.0, np.zeros(1), -curvature * np.eye(1)
 
     with pytest.raises(Refusal, match='positive semidefinite'):
         staged_projection(rows, np.zeros(1), -np.ones(1), np.ones(1), stages=((0,),), objective=objective)

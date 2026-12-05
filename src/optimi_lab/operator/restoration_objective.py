@@ -20,13 +20,15 @@ def _objective_model(objective: _Objective, x: np.ndarray) -> tuple[float, np.nd
         refuse('projection objective needs a finite value and gradient with one entry per coordinate')
     if h.shape != (x.size, x.size) or not np.isfinite(h).all() or not np.array_equal(h, h.T):
         refuse('projection objective curvature must be finite, square and symmetric')
-    scale = max(1.0, float(np.max(np.abs(h))))
+    scale = float(np.max(np.abs(h)))
     roundoff = np.finfo(float).eps * x.size
-    eigen_floor = float(np.linalg.eigvalsh(h / scale)[0])
+    # PSD is a scale-invariant admission check, separate from the QP's ridge.
+    eigen_floor = float(np.linalg.eigvalsh(h / scale)[0]) if scale else 0.0
     if eigen_floor < -roundoff:
         refuse('projection objective curvature must be positive semidefinite')
     # Positive curvature on the working null space is required by the common QP.
-    h = h + (max(0.0, -eigen_floor) + 8.0 * roundoff) * scale * np.eye(x.size)
+    ridge = max(0.0, -eigen_floor) * scale + 8.0 * roundoff * max(1.0, scale)
+    h = h + ridge * np.eye(x.size)
     return float(value), g, h
 
 
