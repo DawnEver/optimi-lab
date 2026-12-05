@@ -51,6 +51,18 @@ def test_binary_l2_scale_matches_the_analytic_solution_and_survives_json():
     assert restored.threshold == pytest.approx(expected[1], abs=1e-5)
 
 
+def test_context_features_preserve_a_representable_ratio_when_the_raw_span_overflows():
+    extremes = np.array([[-1e308], [1e308]])
+    expected = [[0.5, -0.5, np.log10(0.5 + 1e-6)]]
+    with np.errstate(all='raise'):
+        np.testing.assert_allclose(context_features(extremes, extremes, [True, False], [[0.0]]), expected)
+
+
+def test_context_features_refuse_unrepresentable_distances_instead_of_routing_arbitrarily():
+    with pytest.raises(Refusal, match='rescale.*context'):
+        context_features([[0.0], [1e-300]], [[0.0], [1.0]], [True, False], [[1e308]])
+
+
 def test_a_sixth_distant_infeasible_neighbor_does_not_change_feasibility_share():
     x = np.arange(6).reshape(-1, 1)
     ok = np.array([True] * 5 + [False])
@@ -71,6 +83,21 @@ def test_maximization_is_oriented_before_screening_and_a_survivor_needs_no_overr
 def test_invalid_fitted_dimensions_are_refused():
     with pytest.raises(Refusal, match='one finite value'):
         FittedScreen((0,), [0.0], [1.0], [1.0, 2.0], 0.0, 0.5)
+
+
+def test_fitted_probability_preserves_a_representable_standardized_difference() -> None:
+    screen = FittedScreen((0, 1), [-1e308, -1e308], [1e308, 1e-300], [1.0, 0.0], 0.0, 0.5)
+    with np.errstate(all='raise'):
+        probability = screen.probability([[1e308, 1e308, 0.0]])
+    np.testing.assert_allclose(probability, [1 / (1 + np.exp(-2.0))])
+
+
+def test_fitted_screen_refuses_bad_features_or_an_unrepresentable_active_logit() -> None:
+    screen = FittedScreen((0,), [-1e308], [1e-300], [1.0], 0.0, 0.5)
+    with pytest.raises(Refusal, match='three finite'):
+        screen.probability([[0.0, np.nan, 0.0]])
+    with pytest.raises(Refusal, match='rescale.*features'):
+        screen.probability([[1e308, 0.0, 0.0]])
 
 
 def test_constructor_normalizes_columns_and_owns_read_only_float_vectors() -> None:
