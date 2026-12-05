@@ -54,6 +54,7 @@ PAIR_SLOPES = Capability(('f', 'g'), version='slopes', provides=frozenset({Infor
 #: The settings a solver cannot run without, as a case would declare them.
 SETTINGS = {
     'map_elites': {'descriptors': {'x': [4]}},
+    'memetic': {'refine_evaluations': 4},
     'multistart': {'local': 'nelder_mead'},
     'rnsga3': {'aspiration': [[0.5, 0.5]]},
     'scalarisation_scan': {'local': 'nelder_mead', 'weights': [[0.5, 0.5]]},
