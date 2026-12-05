@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from optimi_lab.core.errors import refuse
+from optimi_lab.operator.projection import projection_equalities
 from optimi_lab.operator.qp import active_set_qp
 
 if TYPE_CHECKING:
@@ -28,6 +30,42 @@ def _ordered_subsets(stages: Sequence[Sequence[int]], width: int) -> tuple[tuple
     if not subsets:
         refuse('staged projection needs at least one free-coordinate subset')
     return subsets
+
+
+def _held_affine_basis(
+    x: np.ndarray, equalities: tuple[np.ndarray, np.ndarray] | None, atol: float
+) -> tuple[tuple[np.ndarray, np.ndarray] | None, tuple[np.ndarray, np.ndarray] | None]:
+    if equalities is None:
+        return None, None
+    a, b = (np.array(value, dtype=float) for value in equalities)
+    orthogonal, _ = projection_equalities(a, b, atol=atol)
+    if a.shape[1] != x.size or not np.all(np.abs(a @ x - b) <= atol):
+        refuse('held affine equalities must hold at the restoration start; supply an affine-feasible seed')
+    return (a, b), (orthogonal, np.zeros(len(orthogonal)))
+
+
+def _shortfall(residual: np.ndarray, members: tuple[tuple[str, ...], ...]) -> float:
+    # Counting original names makes the L1 merit invariant to deduping equal rows.
+    merit = sum(len(group) * max(0.0, float(value)) for group, value in zip(members, residual, strict=True))
+    if not np.isfinite(merit):
+        refuse('staged restoration merit is outside the finite range; rescale the residuals')
+    return float(merit)
+
+
+def _snapshot(rows: Callable[[np.ndarray], RestorationRows], width: int, point: np.ndarray) -> RestorationRows:
+    found = rows(point.copy())
+    if found.jacobian.shape[1] != width:
+        refuse('each restoration Jacobian must have one column per design coordinate')
+    return found
+
+
+def _intersect_allowances(current: Mapping[str, float], original: Mapping[str, float]) -> dict[str, float]:
+    return {name: min(value, original.get(name, 0.0)) for name, value in current.items()}
+
+
+def _deadline(seconds: float | None) -> Callable[[], bool]:
+    started = time.monotonic()
+    return lambda: seconds is not None and time.monotonic() - started >= seconds
 
 
 def _admitted_trial(

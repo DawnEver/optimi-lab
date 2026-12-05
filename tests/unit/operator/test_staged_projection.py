@@ -160,3 +160,25 @@ def test_normalization_is_measured_and_cannot_write_an_inactive_coordinate():
     )
     assert rejected.stop is ProjectionStop.STALLED
     np.testing.assert_array_equal(seen, [[0.0, 0.0]])
+
+
+def test_objective_with_explicit_shortfall_is_opt_in_and_never_marks_the_result_feasible():
+    seen = []
+
+    def rows(x):
+        return RestorationRows((('unreachable',), ('held',)), np.array([0.5, x[0] - 0.25]), np.array([[0.0], [1.0]]))
+
+    def objective(x):
+        seen.append(float(x[0]))
+        assert x[0] <= 0.25 + 1e-10
+        delta = x[0] - 0.75
+        return float(delta**2), np.array([2 * delta]), np.array([[2.0]])
+
+    args = (rows, np.zeros(1), -np.ones(1), np.ones(1))
+    ordinary = staged_projection(*args, stages=((0,),), objective=objective)
+    assert ordinary.stop is ProjectionStop.STALLED
+    assert not seen
+    compromise = staged_projection(*args, stages=((0,),), objective=objective, objective_on_shortfall=True)
+    assert compromise.stop is ProjectionStop.SHORTFALL_STATIONARY
+    assert seen
+    np.testing.assert_allclose(compromise.x, [0.25], atol=1e-10)
