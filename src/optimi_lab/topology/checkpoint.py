@@ -135,6 +135,8 @@ class CheckpointContext:
             refuse(f'topology checkpoint settings differ: {", ".join(differing)}')
         try:
             return self._state(data, constraint_count)
+        except OverflowError:
+            refuse('invalid topology checkpoint state: number outside the float range; restore an intact checkpoint')
         except (KeyError, TypeError, ValueError) as error:
             refuse(f'invalid topology checkpoint state: {error}')
 
