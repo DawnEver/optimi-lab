@@ -124,6 +124,19 @@ def test_d31_bound_qp_agrees_with_slsqp(seed: int) -> None:
     assert np.all(found.x >= lo) and np.all(found.x <= hi)
 
 
+def test_bound_qp_default_seed_supports_unbounded_and_one_sided_coordinates() -> None:
+    lo = np.array([-np.inf, 1.0, -np.inf, -3.0])
+    hi = np.array([np.inf, np.inf, -1.0, 3.0])
+    g = np.array([-2.0, 1.0, -1.0, 1.0])
+    expected = [2.0, 1.0, -1.0, -1.0]
+    explicit = bound_qp(np.eye(4), g, lo, hi, x0=np.array([0.0, 1.0, -1.0, 0.0]))
+    np.testing.assert_allclose(explicit.x, expected)
+    found = bound_qp(np.eye(4), g, lo, hi)
+    assert found.feasible
+    np.testing.assert_allclose(found.x, expected)
+    np.testing.assert_allclose(found.multipliers_in, explicit.multipliers_in)
+
+
 def test_d31_bound_qp_refuses_an_indefinite_model() -> None:
     with pytest.raises(Refusal, match='positive definite'):
         bound_qp(np.diag([1.0, -1.0]), np.ones(2), -np.ones(2), np.ones(2))
