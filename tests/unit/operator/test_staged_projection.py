@@ -95,3 +95,24 @@ def test_an_indefinite_objective_model_is_refused_without_a_second_optimizer():
 
     with pytest.raises(Refusal, match='positive semidefinite'):
         staged_projection(rows, np.zeros(1), -np.ones(1), np.ones(1), stages=((0,),), objective=objective)
+
+
+def test_second_order_correction_accepts_a_curved_boundary_trial_before_objective_evaluation():
+    def rows(x):
+        return RestorationRows((('circle',),), np.array([x @ x - 1.0]), np.array([2.0 * x]), hard=np.array([True]))
+
+    def objective(x):
+        assert x @ x <= 1.0 + 1e-10
+        return -float(x[1]), np.array([0.0, -1.0]), np.eye(2)
+
+    bounds = (-2 * np.ones(2), 2 * np.ones(2))
+    start = np.array([1.0, 0.0])
+    options = {'stages': ((0, 1),), 'radius': 1 / 32, 'objective': objective, 'max_steps': 1, 'max_backtracks': 0}
+    uncorrected = staged_projection(rows, start, *bounds, **options, correct_trials=False)
+    assert uncorrected.stop is ProjectionStop.STALLED
+    np.testing.assert_array_equal(uncorrected.x, start)
+    corrected = staged_projection(rows, start, *bounds, **options)
+    assert corrected.stop is ProjectionStop.CAPPED
+    assert corrected.x[0] < start[0]
+    assert corrected.x[1] > start[1]
+    assert corrected.x @ corrected.x <= 1.0 + 1e-10

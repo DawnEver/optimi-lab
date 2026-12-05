@@ -14,6 +14,7 @@ from optimi_lab.core.errors import refuse
 from optimi_lab.operator.projection import projection_equalities
 from optimi_lab.operator.qp import active_set_qp
 from optimi_lab.operator.restoration_objective import _Objective, _objective_direction, _objective_model
+from optimi_lab.operator.restoration_trial import _admitted_trial
 
 __all__ = ['ProjectionResult', 'ProjectionStop', 'RestorationRows', 'staged_projection']
 
@@ -160,6 +161,7 @@ def staged_projection(
     max_steps: int = 50,
     max_backtracks: int = 20,
     seconds: float | None = None,
+    correct_trials: bool = True,
 ) -> ProjectionResult:
     """Restore feasibility using ordered subsets, then optionally minimize an objective.
 
@@ -169,6 +171,7 @@ def staged_projection(
     and is preserved by the directions and independently checked on each trial.
     *objective* returns value, gradient and optional PSD curvature. It is only
     evaluated on points that already satisfy all nonlinear and affine rows.
+    *correct_trials* tries a bounded normal correction before backtracking.
     """
     x, lo, hi = (np.array(value, dtype=float) for value in (x0, lower, upper))
     n = x.size
@@ -280,18 +283,22 @@ def staged_projection(
                 if expired():
                     return ProjectionResult(x, steps, ProjectionStop.DEADLINE)
                 fraction = 0.5**attempt
-                with np.errstate(over='ignore'):
-                    trial = x + fraction * step
-                if not np.isfinite(trial).all() or not np.all((lo <= trial) & (trial <= hi)):
+                admitted = _admitted_trial(
+                    x,
+                    fraction * step,
+                    bounds=(lo, hi),
+                    moves=(down, up),
+                    equalities=equalities,
+                    affine=affine,
+                    snapshot=snapshot,
+                    allowance=lambda row, feasible=feasible: 0.0 if feasible else _row_allowances(row, fixed_allowance),
+                    expired=expired,
+                    atol=atol,
+                    correct=correct_trials,
+                )
+                if admitted is None:
                     continue
-                if equalities is not None and not np.all(np.abs(equalities[0] @ trial - equalities[1]) <= atol):
-                    continue
-                updated = snapshot(trial)
-                if expired():
-                    break
-                allowed = 0.0 if feasible else _row_allowances(updated, fixed_allowance)
-                if np.any(updated.residual > allowed + atol):
-                    continue
+                trial, updated = admitted
                 candidate_model = _objective_model(objective, trial) if feasible and objective is not None else None
                 after = _shortfall(updated.residual, updated.members) if candidate_model is None else candidate_model[0]
                 if not expired() and before - after >= 1e-4 * fraction * predicted:

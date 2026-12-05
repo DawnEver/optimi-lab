@@ -1,0 +1,77 @@
+"""Actual trial admission and bounded second-order correction."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from optimi_lab.operator.qp import active_set_qp
+
+if TYPE_CHECKING:
+    from optimi_lab.operator.restoration import RestorationRows
+
+__all__ = []
+
+
+def _admitted_trial(
+    x: np.ndarray,
+    step: np.ndarray,
+    *,
+    bounds: tuple[np.ndarray, np.ndarray],
+    moves: tuple[np.ndarray, np.ndarray],
+    equalities: tuple[np.ndarray, np.ndarray] | None,
+    affine: tuple[np.ndarray, np.ndarray] | None,
+    snapshot: Callable[[np.ndarray], RestorationRows],
+    allowance: Callable[[RestorationRows], np.ndarray | float],
+    expired: Callable[[], bool],
+    atol: float,
+    correct: bool,
+) -> tuple[np.ndarray, RestorationRows] | None:
+    """Try a model step, permitting a bounded normal correction before backtracking."""
+    lo, hi = bounds
+    down, up = moves
+    fixed = (down == 0.0) & (up == 0.0)
+    radius = float(np.max(np.abs(step)))
+    with np.errstate(over='ignore'):
+        trial = x + np.where(fixed, 0.0, step)
+    correction_budget = 2 if correct else 0
+    for attempt in range(correction_budget + 1):
+        if expired() or not np.isfinite(trial).all() or not np.all((lo <= trial) & (trial <= hi)):
+            break
+        if equalities is not None and not np.all(np.abs(equalities[0] @ trial - equalities[1]) <= atol):
+            break
+        with np.errstate(over='ignore'):
+            move = trial - x
+        if not np.all((down - atol <= move) & (move <= up + atol)):
+            break
+        updated = snapshot(trial)
+        if expired():
+            break
+        limit = allowance(updated)
+        if np.all(updated.residual <= limit + atol):
+            return trial, updated
+        if attempt == correction_budget:
+            break
+        lower = np.maximum(down - move, -radius - (move - step))
+        upper = np.minimum(up - move, radius - (move - step))
+        lower[fixed] = upper[fixed] = 0.0
+        if np.any(lower > upper):
+            break
+        a_eq, b_eq = (None, None) if affine is None else affine
+        identity = np.eye(x.size)
+        result = active_set_qp(
+            identity,
+            np.zeros(x.size),
+            a_eq=a_eq,
+            b_eq=b_eq,
+            a_in=np.vstack((identity, -identity, updated.jacobian)),
+            b_in=np.concatenate((upper, -lower, limit - updated.residual)),
+            tolerance=atol,
+        )
+        if not result.feasible:
+            break
+        with np.errstate(over='ignore'):
+            trial += np.where(fixed, 0.0, result.x)
+    return None
