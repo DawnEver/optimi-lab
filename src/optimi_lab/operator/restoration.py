@@ -9,6 +9,8 @@ from types import MappingProxyType
 import numpy as np
 
 from optimi_lab.core.errors import refuse
+from optimi_lab.operator.projection import projection_equalities
+from optimi_lab.operator.qp import active_set_qp
 
 __all__ = ['RestorationRows']
 
@@ -77,3 +79,44 @@ def _row_allowances(rows: RestorationRows, baseline: Mapping[str, float]) -> np.
         0.0 if hard else min(baseline.get(name, 0.0) for name in group)
         for group, hard in zip(rows.members, rows.hard, strict=True)
     ])
+
+
+def _restore_direction(
+    rows: RestorationRows,
+    allowance: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+    *,
+    equalities: tuple[np.ndarray, np.ndarray] | None = None,
+    atol: float = 1e-10,
+) -> np.ndarray | None:
+    """Solve one linearized restoration QP; zero-width move bounds hold inactive coordinates."""
+    n = rows.jacobian.shape[1]
+    needs_repair = rows.residual > atol
+    soft = needs_repair & ~rows.hard
+    m = int(np.count_nonzero(soft))
+    hold = np.where(soft, allowance, 0.0)
+    # Price each positive shortfall by its own nonnegative slack. The allowance,
+    # held rows and physical rows are separate hard constraints on the actual step.
+    identity = np.eye(n)
+    box = np.pad(np.vstack((identity, -identity, rows.jacobian)), ((0, 0), (0, m)))
+    hinges = np.column_stack((rows.jacobian[soft], -np.eye(m)))
+    nonnegative = np.pad(-np.eye(m), ((0, 0), (n, 0)))
+    a_eq, b_eq = None, None
+    if equalities is not None:
+        a_eq, b_eq = projection_equalities(*equalities, atol=atol)
+        a_eq = np.pad(a_eq, ((0, 0), (0, m)))
+    # A small proximal term makes ties select the least movement and satisfies
+    # the shared solver's positive-curvature contract on any working null space.
+    h = 1e-6 * np.eye(n + m)
+    result = active_set_qp(
+        h,
+        np.concatenate((np.zeros(n), np.ones(m))),
+        a_eq=a_eq,
+        b_eq=b_eq,
+        a_in=np.vstack((box, hinges, nonnegative)),
+        b_in=np.concatenate((upper, -lower, hold - rows.residual, -rows.residual[soft], np.zeros(m))),
+        x0=np.concatenate((np.zeros(n), rows.residual[soft])),
+        tolerance=atol,
+    )
+    return result.x[:n] if result.feasible else None
