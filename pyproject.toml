@@ -14,7 +14,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 description = ""
 readme = "README.md"
-requires-python = ">=3.14,<3.15"
+requires-python = "==3.14.*" # the one family interpreter (dev_lab.dev.pythontoolchain, user ruling 2026-11-27)
 
 authors = [{ name = "Mingyang Bao" }]
 # numpy / scipy (R1: linalg, sparse, special only), plus lab-commons for ONE module: `lab_commons.outcomes` (standard
@@ -99,7 +99,6 @@ directory = "output/cache/coverage/html"
 # Refer to https://docs.astral.sh/ruff/rules/
 # ===================
 [tool.ruff]
-target-version = "py314"
 line-length = 120
 cache-dir = "output/cache/ruff"
 unsafe-fixes = true
