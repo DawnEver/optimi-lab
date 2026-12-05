@@ -18,7 +18,7 @@ from optimi_lab.core.errors import Refusal
 from optimi_lab.oracle import Action, Capability, Information, Result, from_function
 from optimi_lab.problem import Objective, Problem, Real, Space
 from optimi_lab.run import Budget, run
-from optimi_lab.solver import GradientSolver, ga, memetic
+from optimi_lab.solver import GradientSolver, build_solver, ga, memetic
 
 SPACE = Space((Real('x', -2.0, 2.0),))
 PROBLEM = Problem(SPACE, (Objective('f'),))
@@ -340,3 +340,36 @@ def test_distinct_starts_keep_the_same_crowding_prefix_when_polishing_the_full_f
     )
     assert result.ledger.evaluations == len(actions)
     assert starts == [-1.0, 1.0, 0.0][:polish]
+
+
+def test_memetic_is_built_by_name_exploring_then_landing_a_walk_from_its_best_design(tmp_path):
+    oracle = _oracle()
+    solver = build_solver(
+        'memetic',
+        PROBLEM,
+        oracle.capability,
+        seed=3,
+        population=8,
+        initial=None,
+        generations=2,
+        settings={'refine': 'lbfgsb', 'refine_evaluations': 40, 'land': False},
+    )
+    outcome = run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=400))
+    (local,) = solver.finished[1:]
+    assert abs(local.design()['x'] - DEEP) < 1e-4
+    assert outcome.ledger.evaluations <= 8 * 3 + 40
+
+
+def test_named_memetic_refuses_a_refine_that_is_not_a_local_search_and_landing_a_gradient_method():
+    capability = _oracle().capability
+    common = {'seed': 0, 'population': 4, 'initial': None, 'generations': 1}
+    with pytest.raises(Refusal, match='settings.refine_evaluations'):
+        build_solver('memetic', PROBLEM, capability, settings={}, **common)
+    with pytest.raises(Refusal, match='local search'):
+        build_solver('memetic', PROBLEM, capability, settings={'refine': 'ga', 'refine_evaluations': 4}, **common)
+    with pytest.raises(Refusal, match='landing'):
+        build_solver(
+            'memetic', PROBLEM, capability, settings={'refine': 'sqp', 'refine_evaluations': 4, 'land': True}, **common
+        )
+    with pytest.raises(Refusal, match='unknown memetic settings'):
+        build_solver('memetic', PROBLEM, capability, settings={'refine_evaluations': 4, 'bogus': 1}, **common)

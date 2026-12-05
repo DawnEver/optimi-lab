@@ -12,6 +12,14 @@ wheels = [
 ]
 
 [[package]]
+name = "ai-lab"
+version = "0.0.1.dev475+ga01ddf964"
+source = { git = "https://github.com/DawnEver/ai-lab.git#a01ddf964973a72b915efc67ee9650080e666a10" }
+dependencies = [
+    { name = "lab-commons", extra = ["paths"] },
+]
+
+[[package]]
 name = "alive-progress"
 version = "3.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -692,6 +700,7 @@ wheels = [
 name = "optimi-lab"
 source = { editable = "." }
 dependencies = [
+    { name = "ai-lab" },
     { name = "lab-commons" },
     { name = "learn-lab" },
     { name = "numerics-lab" },
@@ -707,6 +716,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ai-lab", git = "https://github.com/DawnEver/ai-lab.git" },
     { name = "lab-commons", git = "https://github.com/DawnEver/lab-commons.git" },
     { name = "learn-lab", git = "https://github.com/DawnEver/learn-lab.git" },
     { name = "numerics-lab", git = "https://github.com/DawnEver/numerics-lab.git" },
