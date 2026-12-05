@@ -13,6 +13,7 @@ import numpy as np
 from optimi_lab.core.errors import refuse
 from optimi_lab.operator.projection import projection_equalities
 from optimi_lab.operator.qp import active_set_qp
+from optimi_lab.operator.restoration_objective import _Objective, _objective_direction, _objective_model
 
 __all__ = ['ProjectionResult', 'ProjectionStop', 'RestorationRows', 'staged_projection']
 
@@ -126,9 +127,10 @@ def _restore_direction(
 
 
 class ProjectionStop(StrEnum):
-    """Why the staged projection stopped; only FEASIBLE confirms all rows hold."""
+    """Why projection stopped; STATIONARY is feasibility plus no remaining stage direction."""
 
     FEASIBLE = 'feasible'
+    STATIONARY = 'stationary'
     STALLED = 'stalled'
     CAPPED = 'capped'
     DEADLINE = 'deadline'
@@ -152,18 +154,21 @@ def staged_projection(
     stages: Sequence[Sequence[int]],
     baseline: np.ndarray | None = None,
     equalities: tuple[np.ndarray, np.ndarray] | None = None,
+    objective: _Objective | None = None,
     atol: float = 1e-10,
     radius: float = 1.0,
     max_steps: int = 50,
     max_backtracks: int = 20,
     seconds: float | None = None,
 ) -> ProjectionResult:
-    """Restore feasibility using ordered free-coordinate subsets and the shared QP.
+    """Restore feasibility using ordered subsets, then optionally minimize an objective.
 
     *baseline* is the immutable original point used only to establish nonlinear
     shortfall allowances. It can lie outside the current move box. A hard row
     never gets such an allowance. An affine equality must already hold at *x0*
     and is preserved by the directions and independently checked on each trial.
+    *objective* returns value, gradient and optional PSD curvature. It is only
+    evaluated on points that already satisfy all nonlinear and affine rows.
     """
     x, lo, hi = (np.array(value, dtype=float) for value in (x0, lower, upper))
     n = x.size
@@ -221,29 +226,54 @@ def staged_projection(
         return ProjectionResult(x, steps, ProjectionStop.DEADLINE)
     current = snapshot(x)
     fixed_allowance = _baseline_allowances(current if np.array_equal(original, x) else snapshot(original))
+    model = None
     for indices in subsets:
+        stationary = False
         free = np.zeros(n, dtype=bool)
         free[list(indices)] = True
         while True:
             if expired():
                 return ProjectionResult(x, steps, ProjectionStop.DEADLINE)
-            if np.all(current.residual <= atol):
+            feasible = bool(np.all(current.residual <= atol))
+            if feasible and objective is None:
                 return ProjectionResult(x, steps, ProjectionStop.FEASIBLE)
             if steps >= max_steps:
                 return ProjectionResult(x, steps, ProjectionStop.CAPPED)
             with np.errstate(over='ignore'):
                 down = np.where(free, np.maximum(lo - x, -radius), 0.0)
                 up = np.where(free, np.minimum(hi - x, radius), 0.0)
-            step = _restore_direction(
-                current, _row_allowances(current, fixed_allowance), down, up, equalities=affine, atol=atol
-            )
+            if feasible and objective is not None:
+                model = _objective_model(objective, x) if model is None else model
+                if expired():
+                    break
+                before, gradient, curvature = model
+                step = _objective_direction(
+                    curvature,
+                    gradient,
+                    jacobian=current.jacobian,
+                    residual=current.residual,
+                    lower=down,
+                    upper=up,
+                    affine=affine,
+                    atol=atol,
+                )
+                predicted = 0.0 if step is None else float(-(gradient @ step))
+            else:
+                step = _restore_direction(
+                    current, _row_allowances(current, fixed_allowance), down, up, equalities=affine, atol=atol
+                )
+                before = _shortfall(current.residual, current.members)
+                predicted = (
+                    0.0
+                    if step is None
+                    else before - _shortfall(current.residual + current.jacobian @ step, current.members)
+                )
             steps += 1
             if expired():
                 break
             if step is None or not (np.abs(step).max() > atol):
+                stationary = feasible and step is not None
                 break
-            before = _shortfall(current.residual, current.members)
-            predicted = before - _shortfall(current.residual + current.jacobian @ step, current.members)
             if not predicted > atol:
                 break
             for attempt in range(max_backtracks + 1):
@@ -259,14 +289,18 @@ def staged_projection(
                 updated = snapshot(trial)
                 if expired():
                     break
-                if np.any(updated.residual > _row_allowances(updated, fixed_allowance) + atol):
+                allowed = 0.0 if feasible else _row_allowances(updated, fixed_allowance)
+                if np.any(updated.residual > allowed + atol):
                     continue
-                if before - _shortfall(updated.residual, updated.members) >= 1e-4 * fraction * predicted:
-                    x, current = trial, updated
+                candidate_model = _objective_model(objective, trial) if feasible and objective is not None else None
+                after = _shortfall(updated.residual, updated.members) if candidate_model is None else candidate_model[0]
+                if not expired() and before - after >= 1e-4 * fraction * predicted:
+                    x, current, model = trial, updated, candidate_model
                     break
             else:
                 break
-    return ProjectionResult(x, steps, ProjectionStop.DEADLINE if expired() else ProjectionStop.STALLED)
+    stop = ProjectionStop.STATIONARY if stationary else ProjectionStop.STALLED
+    return ProjectionResult(x, steps, ProjectionStop.DEADLINE if expired() else stop)
 
 
 def _shortfall(residual: np.ndarray, members: tuple[tuple[str, ...], ...]) -> float:

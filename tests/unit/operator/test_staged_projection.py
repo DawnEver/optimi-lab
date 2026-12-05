@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from optimi_lab.core.errors import Refusal
 from optimi_lab.operator.restoration import ProjectionStop, RestorationRows, staged_projection
 
 
@@ -51,3 +52,46 @@ def test_deadline_is_not_feasibility_or_the_iteration_cap():
     found = staged_projection(never_rows, np.zeros(1), -np.ones(1), np.ones(1), stages=((0,),), seconds=0)
     assert found.stop is ProjectionStop.DEADLINE
     assert found.steps == 0
+
+
+def test_objective_only_sees_feasible_points_and_held_affine_rows_do_not_move():
+    seen = []
+
+    def rows(x):
+        return RestorationRows((('min-x',),), np.array([0.25 - x[0]]), np.array([[-1.0, 0.0]]))
+
+    def objective(x):
+        assert x[0] >= 0.25 - 1e-10
+        assert abs(x.sum()) <= 1e-10
+        seen.append(x.copy())
+        target = np.array([0.75, -0.75])
+        delta = x - target
+        return float(delta @ delta), 2 * delta, 2 * np.eye(2)
+
+    found = staged_projection(
+        rows,
+        np.zeros(2),
+        -np.ones(2),
+        np.ones(2),
+        stages=(
+            (0,),
+            (0, 1),
+        ),
+        equalities=(np.ones((1, 2)), np.zeros(1)),
+        objective=objective,
+    )
+    assert found.stop is ProjectionStop.STATIONARY
+    assert seen
+    np.testing.assert_allclose(seen[0], [0.25, -0.25], atol=1e-10)
+    np.testing.assert_allclose(found.x, [0.75, -0.75], atol=1e-10)
+
+
+def test_an_indefinite_objective_model_is_refused_without_a_second_optimizer():
+    def rows(_x):
+        return RestorationRows((), np.empty(0), np.empty((0, 1)))
+
+    def objective(_x):
+        return 0.0, np.zeros(1), -np.eye(1)
+
+    with pytest.raises(Refusal, match='positive semidefinite'):
+        staged_projection(rows, np.zeros(1), -np.ones(1), np.ones(1), stages=((0,),), objective=objective)
