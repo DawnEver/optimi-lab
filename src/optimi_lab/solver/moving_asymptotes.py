@@ -19,6 +19,9 @@ inner iteration. Equalities are refused: the method has no form for them.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 import numpy as np
 
 from optimi_lab.core.errors import refuse
@@ -26,12 +29,25 @@ from optimi_lab.operator import Linearization, kkt_residual
 from optimi_lab.solver.bounded import lbfgsb
 from optimi_lab.solver.smooth import ATOL, Evaluate, Halt, Solution, kkt_bar
 
-__all__ = ['gcmma', 'mma']
+__all__ = ['MMAState', 'gcmma', 'mma']
 
 #: Svanberg's artificial-variable costs ``c_i`` and ``d_i``.
 _COST, _CURVATURE = 1000.0, 1.0
 _MOVE = 0.5
 _INITIAL, _GROW, _SHRINK = 0.5, 1.2, 0.7
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class MMAState:
+    """The state just after an accepted MMA/GCMMA point, before the next outer iteration."""
+
+    point: Linearization
+    iteration: int
+    bar: float
+    multipliers: np.ndarray
+    previous: tuple[np.ndarray, ...]
+    lower: np.ndarray | None
+    upper: np.ndarray | None
 
 
 def _approximation(point: Linearization, lower, upper, rho, span):
@@ -84,19 +100,28 @@ def mma(
     max_iterations: int = 300,
     max_inner: int = 15,
     move: float = _MOVE,
+    resume: MMAState | None = None,
+    checkpoint: Callable[[MMAState], None] | None = None,
 ) -> Solution:
-    """MMA, or GCMMA with ``conservative=True``; *move* caps each step at that fraction of ``hi - lo``."""
+    """MMA, or GCMMA with ``conservative=True``; *move* caps each step at that fraction of ``hi - lo``.
+
+    *checkpoint* receives the state after each accepted point. A caller verifies the problem
+    and settings before supplying that state as *resume*; the accepted point is not reevaluated.
+    """
     lo, hi = np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
     span = hi - lo
-    point = evaluate(np.clip(np.asarray(x0, dtype=float), lo, hi))
-    bar = kkt_bar(point.df[0], rtol=rtol, atol=atol)
+    point = evaluate(np.clip(np.asarray(x0, dtype=float), lo, hi)) if resume is None else resume.point
     if point.h.size:
         refuse(f'MMA has no form for equality constraints; this problem has {point.h.size} -- use sqp')
     m = point.c.size
-    lam = np.ones(m)
-    history: list[np.ndarray] = []
-    lower = upper = None
-    for iteration in range(max_iterations):
+    bar = kkt_bar(point.df[0], rtol=rtol, atol=atol) if resume is None else resume.bar
+    lam = np.ones(m) if resume is None else resume.multipliers
+    history = () if resume is None else resume.previous
+    lower, upper = (None, None) if resume is None else (resume.lower, resume.upper)
+    first = 0 if resume is None else resume.iteration
+    if checkpoint is not None and resume is None:
+        checkpoint(MMAState(point, first, bar, lam, history, lower, upper))
+    for iteration in range(first, max_iterations):
         if iteration and kkt_residual(point, lo, hi, z=lam).worst <= bar:
             return Solution(Halt.CONVERGED, point.x, point, iteration, kkt_residual(point, lo, hi, z=lam).worst)
         x = point.x
@@ -130,8 +155,10 @@ def mma(
             distance = float(np.sum((upper - lower) * dx**2 / ((upper - candidate_x) * (candidate_x - lower) * span)))
             delta = np.where(short > 0, short / max(distance, 1e-300), 0.0)
             rho = np.where(short > 0, np.minimum(1.1 * (rho + delta), 10.0 * rho), rho)
-        history = [*history, x][-2:]
+        history = (*history, x)[-2:]
         point = candidate
+        if checkpoint is not None:
+            checkpoint(MMAState(point, iteration + 1, bar, lam, history, lower, upper))
     return Solution(Halt.ITERATION_LIMIT, point.x, point, max_iterations, kkt_residual(point, lo, hi, z=lam).worst)
 
 
