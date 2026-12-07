@@ -97,7 +97,7 @@ def test_a_method_runs_exactly_the_kinds_it_declares(method: str, kind: Kind) ->
 
 def test_an_unsupported_dimension_is_refused_inside_a_mixed_space_too() -> None:
     with pytest.raises(Refusal, match=r"nelder_mead cannot search \{'depth': 'integer', 'kind': 'choice'\}"):
-        minimize(mixed_quadratic, MIXED, method='nelder_mead', budget=10)
+        minimize(mixed_quadratic, MIXED, method='nelder_mead', budget=10, seed=0)
 
 
 @pytest.mark.parametrize('method', sorted(TUNING_METHODS))
@@ -143,22 +143,24 @@ def test_fidelity_bo_reports_its_best_at_the_truth_level() -> None:
 
 def test_fidelity_levels_are_refused_where_they_would_be_ignored_and_required_where_read() -> None:
     with pytest.raises(Refusal, match='bayesian evaluates one fidelity'):
-        minimize(mixed_quadratic, MIXED, budget=5, fidelities=LEVELS)
+        minimize(mixed_quadratic, MIXED, budget=5, fidelities=LEVELS, seed=0)
     with pytest.raises(Refusal, match='fidelity_bo promotes through fidelity levels'):
-        minimize(mixed_quadratic, MIXED, method='fidelity_bo', budget=5)
+        minimize(mixed_quadratic, MIXED, method='fidelity_bo', budget=5, seed=0)
 
 
 def test_a_stranger_method_and_a_stranger_dimension_are_refused() -> None:
     with pytest.raises(Refusal, match='no tuning method'):
-        minimize(mixed_quadratic, MIXED, method='grid', budget=5)
+        minimize(mixed_quadratic, MIXED, method='grid', budget=5, seed=0)
     with pytest.raises(Refusal, match='a tuning dimension is one of'):
-        minimize(mixed_quadratic, {'x': (0.0, 1.0)}, budget=5)  # type: ignore[dict-item]
+        minimize(mixed_quadratic, {'x': (0.0, 1.0)}, budget=5, seed=0)  # type: ignore[dict-item]
 
 
-def test_a_seed_drawn_for_the_caller_is_reported_and_replays() -> None:
-    first = minimize(mixed_quadratic, MIXED, method='evolutionary', budget=8)
+def test_the_seed_is_required_reported_and_replays() -> None:
+    with pytest.raises(TypeError, match='seed'):
+        minimize(mixed_quadratic, MIXED, method='evolutionary', budget=8)  # type: ignore[call-arg]
+    first = minimize(mixed_quadratic, MIXED, method='evolutionary', budget=8, seed=5)
     again = minimize(mixed_quadratic, MIXED, method='evolutionary', budget=8, seed=first.seed)
-    assert [t.settings for t in again.trials] == [t.settings for t in first.trials]
+    assert first.seed == 5 and [t.settings for t in again.trials] == [t.settings for t in first.trials]
 
 
 def test_a_search_that_exhausts_a_finite_space_stops_instead_of_re_asking_for_free() -> None:

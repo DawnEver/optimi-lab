@@ -12,6 +12,7 @@
 from optimi_lab.policy import ScreeningOracle
 from optimi_lab.study._lock import study_writer
 from optimi_lab.study.engine import Searched, evaluate, opened, search
+from optimi_lab.study.normalization import pinned_normalization
 from optimi_lab.study.protocols import Answer, Codec, Filing, Publisher, SearchBinding
 from optimi_lab.study.rounds import searched_study
 from optimi_lab.study.strategy import (
@@ -57,6 +58,7 @@ __all__ = [
     'evaluate',
     'fixed_design',
     'opened',
+    'pinned_normalization',
     'search',
     'searched_study',
     'study',

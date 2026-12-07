@@ -274,7 +274,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'walk, the docstring blanker, the delegation reader, the `Density` class and `measure_density` are '
         'DELETED from here -- what is left of the machinery is five BINDERS supplying the arguments the kit '
         'refuses to default. The row stays STAYS rather than becoming a SPLITS because there is no longer a '
-        'family half in it to split off. RE-MEASURED 2026-12-07 after the dev-lab 7720c7d2 relock rows: own=538 hits=51 -> 9.48%, up from own=537 hits=51 -> 9.50% on 2026-12-02 after the config-key binder, up from own=535 hits=51 -> 9.53%, from the 2026-11-26 layout-binder reading of own=534 hits=51 -> 9.55%, up from own=532 hits=51 -> 9.59% after integrate/main 5fe9ab7, down from own=536 hits=49 -> 9.14% after the private-box binder and BELOW_THE_BAR rows (optimi-lab #221) once the retired month-summary row left, down from own=538 hits=48 -> 8.92% earlier that day, up from own=526 hits=45 -> 8.56% on 2026-11-13 after the temp-prefix binder row, up from own=523 hits=45 -> 8.60% on 2026-11-11 after the CI-workflow row named its workflow set, up from own=521 hits=45 -> 8.64% on 2026-11-07 after the no-CJK binder left for the always-on family test, down from own=527 hits=46 -> 8.73% the same day after the dated-anchor rows, up from own=525 hits=46 -> 8.76% on 2026-10-29 after the CI-workflow row, up from own=522 hits=46 -> 8.81% on 2026-10-27 after the A3 [tool.dev_lab] rename, down from own=524 hits=47 -> 8.97% on 2026-10-26 after the review-command binder row, up from own=523 hits=47 -> 8.99% on 2026-10-24 after the dev-lab 997e21a rows, up from '
+        'family half in it to split off. RE-MEASURED 2026-12-07 after the D158 walls rows: own=547 hits=52 -> 9.51%, up from own=538 hits=51 -> 9.48% the same day after the dev-lab 7720c7d2 relock rows, up from own=537 hits=51 -> 9.50% on 2026-12-02 after the config-key binder, up from own=535 hits=51 -> 9.53%, from the 2026-11-26 layout-binder reading of own=534 hits=51 -> 9.55%, up from own=532 hits=51 -> 9.59% after integrate/main 5fe9ab7, down from own=536 hits=49 -> 9.14% after the private-box binder and BELOW_THE_BAR rows (optimi-lab #221) once the retired month-summary row left, down from own=538 hits=48 -> 8.92% earlier that day, up from own=526 hits=45 -> 8.56% on 2026-11-13 after the temp-prefix binder row, up from own=523 hits=45 -> 8.60% on 2026-11-11 after the CI-workflow row named its workflow set, up from own=521 hits=45 -> 8.64% on 2026-11-07 after the no-CJK binder left for the always-on family test, down from own=527 hits=46 -> 8.73% the same day after the dated-anchor rows, up from own=525 hits=46 -> 8.76% on 2026-10-29 after the CI-workflow row, up from own=522 hits=46 -> 8.81% on 2026-10-27 after the A3 [tool.dev_lab] rename, down from own=524 hits=47 -> 8.97% on 2026-10-26 after the review-command binder row, up from own=523 hits=47 -> 8.99% on 2026-10-24 after the dev-lab 997e21a rows, up from '
         'own=519 hits=47 -> 9.06% after dev-lab delegation and new binders on 2026-10-23, up from '
         'own=506 hits=45 -> 8.89% after the box-marker rows, up from own=505 hits=45 -> 8.91% after the architecture-reds re-reading, down from own=557 project=48 -> 8.62% after the P9 rows on P12 the same '
         'day, up from own=553 project=48 -> 8.68% earlier the same day, up from own=548 project=44 -> 8.58% '
@@ -515,6 +515,12 @@ PLACEMENT: Final[dict[str, Placement]] = {
         STAYS,
         "ARRIVED 2026-10-04 with the consumer-facts merge: the family's `collectcensus` row for this repo's "
         'test tree. RE-MEASURED 2026-11-18 after the D42 adoption (unresolved pytest recorded): own=23 hits=2, up from own=20 hits=2 on 2026-11-08 after A1 (scikit-learn left the dev group), down from own=21 hits=1 on 2026-10-23 after dependency-group adoption, itself up from own=20 hits=1 on 2026-10-04.',
+    ),
+    'tests/architecture/test_the_library_keeps_its_walls.py': Placement(
+        STAYS,
+        "ARRIVED 2026-12-07 with D158: three guards stated in this library's terms -- refuse() not raw "
+        'ValueError/TypeError/assert under src, no file I/O in metric/ or core/, no seed/rng defaulting to None. '
+        'Each scans `src/optimi_lab` with its own planted control; nothing here is a twin of a family scanner.',
     ),
     'tests/architecture/test_no_reflection.py': Placement(
         STAYS,
@@ -925,6 +931,12 @@ MINIMUM_REFUSES: Final = 0.65
 #: `test_the_public_surface_is_declared.py` LEFT on 2026-11-26 (own=174 hits=10 -> 5.75%): its
 #: LAZY_IMPORT_PINS now name the optimi_lab solver modules whose surrogate imports are deferred.
 BELOW_THE_BAR: Final[dict[str, str]] = {
+    'tests/architecture/test_the_library_keeps_its_walls.py': (
+        'MEASURED 2026-12-07: own=93 hits=2 -> 2.15%, forty-three lines over the binder ceiling. The lines are '
+        'three AST walks (raw raise/assert, I/O imports, None-defaulted seed) and their planted controls, stated '
+        'in Python nouns a repo-noun scan cannot see. THE SEAM IT OWES is upstream: a `dev_lab.dev.famtests` '
+        'scanner per wall would leave only the allow-set and the package names here.'
+    ),
     'tests/architecture/test_the_dependency_door_is_wired.py': (
         'MEASURED 2026-11-26: own=54 hits=1 -> 1.85%, four lines over the binder ceiling. The four are the '
         'private box machine file (optimi-lab #221): a TOML string and the fixture lines that declare it, '
