@@ -130,3 +130,14 @@ def test_a_feasibility_fit_refuses_a_model_that_gives_no_predictive_sd() -> None
     assert fit is not None and fit.feasibility
     with pytest.raises(Refusal, match='predictive sd'):
         surrogate_selection(fit, fit.models[0], candidates=8, seed=0)
+
+
+def test_the_natural_box_of_a_conditional_space_is_finite():
+    from optimi_lab.policy.surrogate_fit import natural_box  # noqa: PLC0415
+    from optimi_lab.problem import Integer, When  # noqa: PLC0415
+
+    space = Space((Integer('k', 0, 1), Real('x', 2.0, 5.0, active_if=When('k', (0,)))))
+    problem = Problem(space, (Objective('f'),))
+    box = natural_box(problem)
+    assert np.all(np.isfinite(np.asarray(box.lower))) and np.all(np.isfinite(np.asarray(box.upper)))
+    assert list(box.lower) == [0.0, 2.0] and list(box.upper) == [1.0, 5.0]
