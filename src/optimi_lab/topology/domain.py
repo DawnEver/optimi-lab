@@ -27,6 +27,7 @@ from enum import StrEnum
 import numpy as np
 
 from optimi_lab.core.errors import coerce_enum, refuse
+from optimi_lab.topology._cell_arrays import adjacent_cells, frozen, indices, passive_mask, positive_vector
 
 __all__ = ['DesignDomain', 'Neighborhood']
 
@@ -52,60 +53,6 @@ def _simplex_measure(points: np.ndarray) -> np.ndarray:
     return np.sqrt(np.maximum(np.linalg.det(gram), 0.0)) / math.factorial(edges.shape[1])
 
 
-def _frozen(value, dtype, shape_head: tuple[int, ...] | None = None) -> np.ndarray:
-    array = np.array(value, dtype=dtype)
-    if shape_head is not None and array.shape[: len(shape_head)] != shape_head:
-        refuse(f'expected an array of leading shape {shape_head}, got {array.shape}')
-    array.setflags(write=False)
-    return array
-
-
-def _positive_vector(value: np.ndarray, count: int, what: str) -> np.ndarray:
-    array = _frozen(value, float)
-    if array.shape != (count,):
-        refuse(f'{what} must be one-dimensional with {count} entries; got {array.shape}')
-    if not np.isfinite(array).all() or np.any(array <= 0.0):
-        refuse(f'{what} must be finite and positive')
-    return array
-
-
-def _passive_mask(value: np.ndarray | None, count: int, what: str) -> np.ndarray:
-    mask = _frozen(np.zeros(count, bool) if value is None else value, bool)
-    if mask.shape != (count,):
-        refuse(f'{what} mask must have one entry per cell; expected ({count},), got {mask.shape}')
-    return mask
-
-
-def _indices(value: np.ndarray, count: int, what: str, *, entity: str = 'cell', pairs: bool = False) -> np.ndarray:
-    indices = np.asarray(value)
-    if pairs and indices.shape == (0,):
-        indices = indices.reshape(0, 2)
-    if (pairs and (indices.ndim != 2 or indices.shape[1] != 2)) or (not pairs and indices.ndim != 1):
-        shape = '(k, 2)' if pairs else '(k,)'
-        refuse(f'{what} must have shape {shape}; got {indices.shape}')
-    if indices.size:
-        if not np.issubdtype(indices.dtype, np.integer):
-            refuse(f'{what} must contain integer {entity} indices')
-        if indices.min() < 0 or indices.max() >= count:
-            refuse(f'{what} names a {entity} outside 0..{count - 1}')
-    return _frozen(indices, int)
-
-
-def _adjacent_cells(value: np.ndarray, count: int) -> np.ndarray:
-    adjacency = _indices(value, count, 'adjacency', pairs=True)
-    loops = np.flatnonzero(adjacency[:, 0] == adjacency[:, 1])
-    if loops.size:
-        row = loops[0]
-        refuse(f'adjacency row {row} is a self-loop at cell {adjacency[row, 0]}')
-    # Check unordered pairs without changing their stored orientation or the order of the face measures.
-    pairs, multiplicity = np.unique(np.sort(adjacency, axis=1), axis=0, return_counts=True)
-    repeated = pairs[multiplicity > 1]
-    if repeated.size:
-        left, right = repeated[0]
-        refuse(f'adjacency repeats the pair of cells {left} and {right}')
-    return adjacency
-
-
 class DesignDomain:
     """The cells of a density design; see the module docstring. Every array is stored read-only."""
 
@@ -124,7 +71,7 @@ class DesignDomain:
         void: np.ndarray | None = None,
         design_index: np.ndarray | None = None,
     ) -> None:
-        self.centroids = _frozen(centroids, float)
+        self.centroids = frozen(centroids, float)
         if self.centroids.ndim != 2 or 0 in self.centroids.shape:
             refuse(f'centroids must be a non-empty (n, d) array, got shape {self.centroids.shape}')
         if not np.isfinite(self.centroids).all():
@@ -133,16 +80,16 @@ class DesignDomain:
         if not length_unit:
             refuse('a design domain declares its length unit')
         self.length_unit = length_unit
-        self.measures = _positive_vector(measures, n, 'cell measures')
-        self.adjacency = _adjacent_cells(adjacency, n)
-        self.faces = _positive_vector(faces, len(self.adjacency), 'interior face measures')
-        self.boundary_cells = _indices(boundary_cells, n, 'boundary')
+        self.measures = positive_vector(measures, n, 'cell measures')
+        self.adjacency = adjacent_cells(adjacency, n)
+        self.faces = positive_vector(faces, len(self.adjacency), 'interior face measures')
+        self.boundary_cells = indices(boundary_cells, n, 'boundary')
         b = len(self.boundary_cells)
-        self.boundary_faces = _positive_vector(boundary_faces, b, 'boundary face measures')
-        self.boundary_distances = _positive_vector(boundary_distances, b, 'boundary distances')
-        self.solid = _passive_mask(solid, n, 'solid')
-        self.void = _passive_mask(void, n, 'void')
-        self.design_index = _indices(
+        self.boundary_faces = positive_vector(boundary_faces, b, 'boundary face measures')
+        self.boundary_distances = positive_vector(boundary_distances, b, 'boundary distances')
+        self.solid = passive_mask(solid, n, 'solid')
+        self.void = passive_mask(void, n, 'void')
+        self.design_index = indices(
             np.arange(n) if design_index is None else design_index, n, 'design_index', entity='design variable'
         )
         if self.design_index.shape != (n,):
@@ -158,8 +105,8 @@ class DesignDomain:
             refuse('every cell is passive: there is nothing to design')
         renumbered = np.full(n, -1, dtype=int)
         renumbered[~passive] = np.unique(index[~passive], return_inverse=True)[1]
-        self.design_index = _frozen(renumbered, int, (n,))
-        self.state = _frozen(self.solid.astype(float), float, (n,))
+        self.design_index = frozen(renumbered, int, (n,))
+        self.state = frozen(self.solid.astype(float), float, (n,))
 
     @property
     def n_cells(self) -> int:
