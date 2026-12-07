@@ -106,7 +106,6 @@ LAZY_IMPORT_PINS: Final[dict[str, str]] = {
     'src/optimi_lab/solver/model_based.py::__init__': _SURROGATE_DEFERRED,
     'src/optimi_lab/solver/model_based.py::maximize': _SURROGATE_DEFERRED,
     'src/optimi_lab/solver/model_trust_region.py::__init__': _SURROGATE_DEFERRED,
-    'src/optimi_lab/solver/pareto_bo.py::_nehvi': _SURROGATE_DEFERRED,
     'src/optimi_lab/solver/prescreened.py::__init__': _SURROGATE_DEFERRED,
     'src/optimi_lab/solver/turbo.py::__init__': _SURROGATE_DEFERRED,
 }

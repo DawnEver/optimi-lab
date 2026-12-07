@@ -661,8 +661,8 @@ PLACEMENT: Final[dict[str, Placement]] = {
         "than supporting one: MEASURED 2026-09-17, this file and the sibling lab's same-named module are 462 "
         'lines together with 410 differing -- 89% DIFFERENT, so the shared name is not shared code. '
         "Its three properties are stated in this package's terms and its size band is this "
-        "package's datum (320, measured against a largest module of 261). RE-MEASURED 2026-11-26: "
-        'own=174 hits=10 -> 5.75%, over the bar since its LAZY_IMPORT_PINS name the optimi_lab solver modules, '
+        "package's datum (320, measured against a largest module of 261). RE-MEASURED 2026-12-07: "
+        'own=173 hits=9 -> 5.2% after the pareto_bo pin left (D158), down from own=174 hits=10 -> 5.75% on 2026-11-26, over the bar since its LAZY_IMPORT_PINS name the optimi_lab solver modules, '
         'up from own=162 repo=1 -> 0.62% on 2026-10-17 and own=153 repo=1 -> 0.65% on 2026-09-17, when it was '
         'a `BELOW_THE_BAR` row.',
     ),
@@ -746,7 +746,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'path resolution, no configuration file" -- and `pyproject.toml` repeats it in a comment. Until this '
         'file both were PROSE, and a `structlog` import added to one function would have left every word of '
         "the claim reading exactly as it does now. Which three distributions are permitted is this library's "
-        "decision and nobody else's. RE-MEASURED 2026-11-13 after lab_commons.temp was admitted by name: own=152 hits=2 -> 1.32%, up from own=151 hits=2 -> 1.32% on 2026-11-08 after A1 (learn-lab joined the runtime), up from own=150 hits=2 -> 1.33% on 2026-10-23 after development-group isolation and URL-composition guards, itself up from "
+        "decision and nobody else's. RE-MEASURED 2026-12-07 after LEARN_LAB_SURFACES narrowed learn-lab to its public surfaces (D158): own=193 hits=3 -> 1.55%, up from own=152 hits=2 -> 1.32% on 2026-11-13 after lab_commons.temp was admitted by name, up from own=151 hits=2 -> 1.32% on 2026-11-08 after A1 (learn-lab joined the runtime), up from own=150 hits=2 -> 1.33% on 2026-10-23 after development-group isolation and URL-composition guards, itself up from "
         'own=126 hits=2 -> 1.59% after P11, up from own=125 repo=2 -> 1.6% after P9 admitted numerics-lab, up from own=109 repo=1 -> 0.92% after P12 '
         'added the R1 scipy guard, down from own=90 repo=1 -> 1.11% after P8 admitted lab_commons.outcomes on '
         '2026-10-17, down from own=84 repo=2 -> 2.38% on 2026-09-19, down from own=86 repo=2 -> 2.33% on '

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 import numpy as np
-from learn_lab.models.response.polynomial import Ridge
+from learn_lab.models.response import Ridge
 from learn_lab.registry import surrogate
 from learn_lab.validation import cross_validate, scored_fit
 from learn_lab.validity import BoxEnvelope
