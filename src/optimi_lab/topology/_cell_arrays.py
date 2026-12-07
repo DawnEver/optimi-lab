@@ -12,6 +12,8 @@ import numpy as np
 
 from optimi_lab.core.errors import refuse
 
+__all__ = ['adjacent_cells', 'frozen', 'indices', 'passive_mask', 'positive_vector']
+
 
 def frozen(value, dtype, shape_head: tuple[int, ...] | None = None) -> np.ndarray:
     array = np.array(value, dtype=dtype)
