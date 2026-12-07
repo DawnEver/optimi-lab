@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
+from lab_commons.outcomes import Cell, Reason, Status
 
 from optimi_lab.core.errors import refuse, require_finite
 from optimi_lab.core.pareto import non_dominated_sorting
@@ -221,7 +222,7 @@ def pinned_normalization(path: Path, points: Mapping[str, np.ndarray]) -> dict[s
 def spacing(front: np.ndarray) -> float:
     """Schott's spacing: the standard deviation of each point's L1 distance to its nearest neighbor (0 = even)."""
     if len(front) < 2:
-        return float('nan')
+        refuse(f'spacing needs at least 2 front points, got {len(front)}')
     d = np.abs(front[:, None, :] - front[None, :, :]).sum(axis=-1)
     np.fill_diagonal(d, np.inf)
     nearest = d.min(axis=1)
@@ -231,7 +232,7 @@ def spacing(front: np.ndarray) -> float:
 def generalized_spread(front: np.ndarray, reference: np.ndarray) -> float:
     """Zhou et al.'s Delta*: the reference's per-axis extremes reached and nearest gaps even (0 ideal)."""
     if len(front) < 2:
-        return float('nan')
+        refuse(f'generalized spread needs at least 2 front points, got {len(front)}')
     extremes = reference[np.argmin(reference, axis=0)]
     d_extreme = np.array([np.linalg.norm(front - e, axis=1).min() for e in extremes])
     d = np.linalg.norm(front[:, None, :] - front[None, :, :], axis=-1)
@@ -250,8 +251,12 @@ def coverage(front: np.ndarray, reference: np.ndarray) -> float:
 
 def front_metrics(
     feasible: np.ndarray, reference: np.ndarray, *, references: Sequence[float] = FRONT_REFERENCES
-) -> dict[str, float]:
-    """``HV(r)`` per reference level, ``IGD+``, ``coverage``, ``spacing`` and ``spread`` of normalized rows."""
+) -> Cell:
+    """``HV(r)`` per reference level, ``IGD+``, ``coverage``, ``spacing`` and ``spread`` of normalized rows.
+
+    An ``OK`` cell; ``PARTIAL`` without ``spacing`` and ``spread`` when the front has fewer than 2 points, its
+    reason (kind ``undefined_metric``) naming the minimum -- an undefined metric is never a NaN.
+    """
     front = _first_front(feasible) if len(feasible) else np.empty((0, reference.shape[1]))
     out = {}
     for r in references:
@@ -259,9 +264,12 @@ def front_metrics(
         out[f'HV({r})'] = float(hypervolume(inside, np.full(reference.shape[1], r))) if len(inside) else 0.0
     out['IGD+'] = float(igd_plus(front, reference)) if len(front) else float('inf')
     out['coverage'] = coverage(front, reference)
+    if len(front) < 2:
+        text = f'spacing and spread need at least 2 front points, got {len(front)}'
+        return Cell(Status.PARTIAL, out, Reason('undefined_metric', text))
     out['spacing'] = spacing(front)
     out['spread'] = generalized_spread(front, reference)
-    return out
+    return Cell(Status.OK, out)
 
 
 def within_budget(costs: Sequence[float], budget: float) -> int:

@@ -32,9 +32,12 @@ def test_tau_b_matches_scipy_without_ties():
 def test_tau_b_closed_forms():
     assert kendall_tau_b([1, 2, 3], [10, 20, 30]) == 1.0
     assert kendall_tau_b([1, 2, 3], [3, 2, 1]) == -1.0
-    assert np.isnan(kendall_tau_b([1, 1, 1], [1, 2, 3]))
-    assert np.isnan(kendall_tau_b([1.0], [2.0]))
-    assert np.isnan(kendall_tau_b([1.0, np.nan, 3.0], [1.0, 2.0, 3.0]))
+    with pytest.raises(Refusal, match='constant'):
+        kendall_tau_b([1, 1, 1], [1, 2, 3])
+    with pytest.raises(Refusal, match='at least 2'):
+        kendall_tau_b([1.0], [2.0])
+    with pytest.raises(Refusal, match='NaN'):
+        kendall_tau_b([1.0, np.nan, 3.0], [1.0, 2.0, 3.0])
     with pytest.raises(Refusal):
         kendall_tau_b([1, 2], [1, 2, 3])
 
@@ -49,8 +52,8 @@ def test_wilson_interval_of_five_in_ten_is_the_textbook_one():
 def test_wilson_edges():
     p, lo, hi = wilson(0, 20)
     assert (p, lo) == (0.0, 0.0) and 0.0 < hi < 0.2
-    p, lo, hi = wilson(0, 0)
-    assert np.isnan(p) and (lo, hi) == (0.0, 1.0)
+    with pytest.raises(Refusal, match='at least 1'):
+        wilson(0, 0)
     with pytest.raises(Refusal):
         wilson(3, 2)
 
@@ -102,9 +105,11 @@ def test_cluster_bootstrap_reproduces_the_replaced_stream_exactly(seed):
     assert cluster_bootstrap(by_index, len(keys), draws=300, seed=seed) == expected
 
 
-def test_cluster_bootstrap_drops_non_finite_draws_and_reports_nan_when_none_remain():
-    point, lo, hi = cluster_bootstrap(lambda _idx: float('nan'), 4, draws=10, seed=0)
-    assert np.isnan(point) and np.isnan(lo) and np.isnan(hi)
+def test_cluster_bootstrap_drops_non_finite_draws_and_refuses_when_none_remain():
+    with pytest.raises(Refusal, match='no finite draw'):
+        cluster_bootstrap(lambda _idx: float('nan'), 4, draws=10, seed=0)
+    with pytest.raises(Refusal, match='at least 1'):
+        cluster_bootstrap(lambda idx: float(len(idx)), 0, draws=10, seed=0)
     point, lo, hi = cluster_bootstrap(lambda idx: float(len(idx)), 3, draws=10, seed=0)
     assert (point, lo, hi) == (3.0, 3.0, 3.0)
 
@@ -114,7 +119,8 @@ def test_kendall_tau_a_closed_forms() -> None:
     assert kendall_tau_a([1, 2, 3, 4], [4, 3, 2, 1]) == -1.0
     # (a, b) = ([1,1,2,3], [1,2,2,3]): 6 pairs, (0,1) tied in a, (1,2) tied in b, the other 4 concordant
     assert kendall_tau_a([1, 1, 2, 3], [1, 2, 2, 3]) == 4 / 6
-    assert np.isnan(kendall_tau_a([1.0], [2.0]))
+    with pytest.raises(Refusal, match='at least 2'):
+        kendall_tau_a([1.0], [2.0])
 
 
 def test_kendall_tau_a_refuses_samples_of_unequal_length_in_either_order() -> None:
