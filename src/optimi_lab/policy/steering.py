@@ -113,7 +113,10 @@ def steer_round(
     if refusal is not None:
         return Steering(best=None, refusal=refusal)
     best = best_model(fit.models)
-    assert best is not None, 'a passed steering gate must name the model whose measured score passed'
+    if best is None:
+        refuse(
+            'a passed steering gate must name the model whose measured score passed; steering_refusal let none through'
+        )
     selection = surrogate_selection(fit, best[2], candidates=candidates, seed=seed)
     evaluated = evaluate(np.asarray(selection.points, dtype=float).reshape(len(selection.points), -1))
     points = {natural(fit.problem, r.action) for r in known}
