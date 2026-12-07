@@ -243,7 +243,7 @@ def brier(truth: np.ndarray, probability: np.ndarray) -> float:
     return float(np.mean((np.asarray(probability, dtype=float) - np.asarray(truth, dtype=float)) ** 2))
 
 
-def _first_front(values: np.ndarray, feasible: np.ndarray) -> np.ndarray:
+def _feasible_front_mask(values: np.ndarray, feasible: np.ndarray) -> np.ndarray:
     if len(values) == 0:
         return np.zeros(0, dtype=bool)
     idx = np.asarray(constrained_non_dominated_sorting(values, (~feasible).astype(float))).ravel()
@@ -258,8 +258,8 @@ def front_recovery(
     """Deb-front membership precision / recall, and IGD+ (in ``span`` units) of the predicted front's truly
     feasible TRUE values against the true front.
     """
-    true_front = _first_front(truth_min, truth_ok)
-    pred_front = _first_front(predicted_min, predicted_ok)
+    true_front = _feasible_front_mask(truth_min, truth_ok)
+    pred_front = _feasible_front_mask(predicted_min, predicted_ok)
     hit = np.sum(true_front & pred_front)
     chosen = truth_min[pred_front & truth_ok] / span
     return {
