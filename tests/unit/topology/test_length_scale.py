@@ -21,9 +21,11 @@ from optimi_lab.topology import (
 def test_each_filter_has_its_own_closed_form_length_per_radius() -> None:
     # At erosion 0.7, the cone crosses the nominal contour at t/R = 1/sqrt(5).
     # The Helmholtz kernel instead has acosh(5/3) = log(3) and r_h/R = 1/(2*sqrt(3)).
-    assert minimum_size_per_radius(0.7, filter_kind='cone') == pytest.approx(2 / math.sqrt(5), rel=1e-12)
-    assert minimum_size_per_radius(0.7, filter_kind='helmholtz') == pytest.approx(math.log(3) / math.sqrt(3), rel=1e-12)
-    assert minimum_size_per_radius(0.75, filter_kind='cone') == pytest.approx(1.0, rel=1e-12)
+    assert minimum_size_per_radius(0.7, filter_kind='cone') == pytest.approx(2 / math.sqrt(5), rel=1e-12, abs=0.0)
+    assert minimum_size_per_radius(0.7, filter_kind='helmholtz') == pytest.approx(
+        math.log(3) / math.sqrt(3), rel=1e-12, abs=0.0
+    )
+    assert minimum_size_per_radius(0.75, filter_kind='cone') == pytest.approx(1.0, rel=1e-12, abs=0.0)
     with pytest.raises(Refusal, match=r'cone.*0.75'):
         minimum_size_per_radius(0.9, filter_kind='cone')
     assert minimum_size_per_radius(0.9, filter_kind='helmholtz') > minimum_size_per_radius(
@@ -44,16 +46,16 @@ def test_asymmetric_sizes_set_the_larger_radius_and_move_only_one_threshold(
     for solid, void in ((0.8, 1.0), (1.0, 0.8)):  # mm
         scale = length_scale(min_solid=solid, min_void=void, filter_kind=filter_kind)
         assert scale is not None
-        assert scale.radius == pytest.approx(radius_mm, rel=1e-12)
+        assert scale.radius == pytest.approx(radius_mm, rel=1e-12, abs=0.0)
         expected = (smaller_eta, 0.5, 0.3) if solid < void else (0.7, 0.5, 1 - smaller_eta)
-        assert scale.etas == pytest.approx(expected, rel=1e-12)
+        assert scale.etas == pytest.approx(expected, rel=1e-12, abs=0.0)
 
 
 def test_no_declaration_leaves_explicit_settings_alone_and_one_size_uses_default_etas() -> None:
     assert length_scale() is None
     scale = length_scale(min_void=1.0)
     assert scale is not None
-    assert scale.radius == pytest.approx(math.sqrt(5) / 2, rel=1e-12)
+    assert scale.radius == pytest.approx(math.sqrt(5) / 2, rel=1e-12, abs=0.0)
     assert scale.etas == ROBUST_ETAS
 
 
