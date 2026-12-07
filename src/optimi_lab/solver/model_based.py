@@ -87,8 +87,14 @@ def maximize(
     lo = np.zeros(width) if lo is None else np.asarray(lo, dtype=float)
     hi = np.ones(width) if hi is None else np.asarray(hi, dtype=float)
     points = lo + (hi - lo) * sobol(candidates, width, rng=rng)
-    scores = np.nan_to_num(np.asarray(acquisition(points), dtype=float), nan=-np.inf)
-    order = np.argsort(-scores, kind='stable')
+    scores = np.asarray(acquisition(points), dtype=float)
+    scored = np.isfinite(scores)
+    if not scored.any():
+        refuse(
+            f'the acquisition failed at every candidate: none of the {candidates} Sobol points scored a finite '
+            'value, so no point can be called best -- check the model the acquisition reads'
+        )
+    order = np.flatnonzero(scored)[np.argsort(-scores[scored], kind='stable')]
     best, best_score = points[order[0]], scores[order[0]]
     box, shift = Box(lo, hi), np.eye(width) * _STEP
 
@@ -99,8 +105,6 @@ def maximize(
         return -float(values[0]), -(values[1 : width + 1] - values[width + 1 :]) / (2 * _STEP)
 
     for start in order[:polish]:
-        if not np.isfinite(scores[start]):
-            break
         x = box.theta(minimize_lbfgs(negative, box.u(points[start]), rtol=1e-6, max_iter=50).x)
         score = float(acquisition(x[None])[0])
         if score > best_score:

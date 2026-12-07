@@ -86,10 +86,13 @@ def targets(problem: Problem, result: Result, feasibility: bool) -> tuple[float,
 
 
 def natural_box(problem: Problem) -> BoxEnvelope:
-    """The space's natural box -- a fit's envelope, since the candidates a proposal ranks come from all of it."""
-    space = problem.space
+    """The space's natural box -- a fit's envelope, since the candidates a proposal ranks come from all of it.
+
+    Each variable spans its OWN declared range, decoded alone: a conditional variable that is inactive
+    at a corner of the whole space still has finite bounds of its own.
+    """
     corners = np.array(
-        [[space.decode(np.full(space.width, edge)).get(n, np.nan) for n in space.names] for edge in (0.0, 1.0)],
+        [[v.decode(np.full(v.width, edge)) for v in problem.space.variables] for edge in (0.0, 1.0)],
         dtype=float,
     )
     return BoxEnvelope(corners.min(axis=0), corners.max(axis=0))

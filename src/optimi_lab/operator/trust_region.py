@@ -12,6 +12,8 @@ from collections.abc import Callable
 import numpy as np
 from numpy.typing import NDArray
 
+from optimi_lab.core.errors import refuse
+
 __all__ = ['agreement', 'dogleg', 'update_radius']
 
 Vector = NDArray[np.float64]
@@ -42,8 +44,7 @@ def update_radius(
     step is the caller's separate decision (usually ``rho > eta`` for a small ``eta``).
     """
     if not 0.0 < poor < good < 1.0:
-        msg = f'the agreement thresholds must satisfy 0 < poor < good < 1, got {poor!r}, {good!r}'
-        raise ValueError(msg)
+        refuse(f'the agreement thresholds must satisfy 0 < poor < good < 1, got {poor!r}, {good!r}; pass ordered ones')
     if rho < poor:
         return shrink * step_norm
     if rho > good and step_norm >= (1.0 - 1e-12) * radius:
@@ -70,8 +71,9 @@ def dogleg(
         return np.zeros_like(gradient)
     curvature = float(gradient @ hessian_apply(gradient))
     if not curvature > 0.0:
-        msg = 'dogleg needs a positive definite model; g . B g <= 0'
-        raise ValueError(msg)
+        refuse(
+            'dogleg needs a positive definite model; g . B g <= 0 -- use a trust-region step that handles indefinite curvature'
+        )
     cauchy = -(g_norm * g_norm / curvature) * gradient
     cauchy_norm = float(np.linalg.norm(cauchy))
     if cauchy_norm >= radius:
