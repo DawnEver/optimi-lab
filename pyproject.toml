@@ -26,6 +26,9 @@ authors = [{ name = "Mingyang Bao" }]
 # rtoml, pint, pydantic, pandas and matplotlib went with the roles that needed them; scikit-learn
 # left with P10 and is now learn-lab's test oracle, which owns every surrogate model.
 dependencies = [
+    # ai-lab owns every model vendor, wire, key, replay ledger and money budget; optimi_lab.policy.decision
+    # asks it for the LLM route and steer strategies (D50: strategies are engine options in optimi-lab).
+    "ai-lab @ git+https://github.com/DawnEver/ai-lab.git",
     "lab-commons @ git+https://github.com/DawnEver/lab-commons.git",
     # learn-lab owns every surrogate model (fit -> Fitted -> Prediction) and the tuning-space vocabulary
     # (learn_lab.space); optimi-lab steers with the models and searches the spaces.

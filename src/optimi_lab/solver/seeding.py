@@ -66,6 +66,7 @@ SEEDING: Final[Mapping[str, Seeding]] = MappingProxyType({
     **dict.fromkeys(('asha', 'hyperband', 'mfbo'), _L),
     **dict.fromkeys(('cmaes', 'ipop_cmaes'), _S),
     **dict.fromkeys(('bobyqa', 'mads', 'model_trust_region', 'nelder_mead'), _START),
+    'memetic': _P,
     'multistart': Seeding.STARTS,
     'scalarisation_scan': Seeding.SCAN,
     **dict.fromkeys(METHODS, Seeding.SLOPES),

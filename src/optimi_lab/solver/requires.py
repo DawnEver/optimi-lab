@@ -204,6 +204,8 @@ SOLVERS: Final[dict[str, Requires]] = {
     'moead': Requires(MultiObjective.WEIGHTED, metric=True, constraints=_ROBUST, uncertainty=True, conditional=True),
     **dict.fromkeys(('ga', 'cmaes', 'ipop_cmaes', 'map_elites'), _ROBUST_SINGLE),
     **dict.fromkeys(('nelder_mead', 'mads', 'bobyqa', 'multistart'), _SINGLE),
+    # Its stages are matched again when built: the exploration on its own row, the refinement on its own.
+    'memetic': _SINGLE,
     'scalarisation_scan': Requires(MultiObjective.EXTERNAL_SCAN, metric=True, constraints=_RANKED),
     **dict.fromkeys(('hyperband', 'asha'), Requires(MultiObjective.SINGLE, metric=True, fidelity=True)),
     'bo': _MODEL_SINGLE,
