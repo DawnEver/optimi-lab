@@ -39,15 +39,21 @@ class StructuredSolution:
 
     halt: Halt
     x: np.ndarray
-    value: float
+    #: The objective at *x*, or ``None`` when the halt computed none (infeasible, unbounded, unevaluable) -- never NaN.
+    value: float | None
     iterations: int
     duals_ub: np.ndarray = field(default_factory=lambda: np.zeros(0))
     duals_eq: np.ndarray = field(default_factory=lambda: np.zeros(0))
-    #: A proven lower bound on the optimal value (branch and bound, Benders); the value itself otherwise.
-    bound: float = np.nan
+    #: A proven lower bound on the optimal value (branch and bound, Benders, a convex QP), or ``None`` when none is proven.
+    bound: float | None = None
     reason: str = ''
     #: Named choices that shaped the answer, e.g. ``'cuts:gomory_mixed_integer:3'`` -- never silent.
     evidence: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name, number in (('value', self.value), ('bound', self.bound)):
+            if number is not None and np.isnan(number):
+                refuse(f'a StructuredSolution {name} is a number or None, never NaN: an uncertified halt carries None')
 
 
 def _rows(a, n: int, what: str) -> np.ndarray:

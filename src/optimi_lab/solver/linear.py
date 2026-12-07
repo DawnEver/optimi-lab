@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from typing import Final
 
-import numpy as np
-
 from optimi_lab.core.errors import refuse
 from optimi_lab.solver.interior_lp import mehrotra
 from optimi_lab.solver.linear_program import LinearProgram, StructuredSolution, standard_form
@@ -29,7 +27,7 @@ def report(problem: LinearProgram, vertex: Vertex, *, evidence: tuple[str, ...] 
     form = standard_form(problem)
     x = form.p @ vertex.z[: form.p.shape[1]] + form.q
     duals_ub, duals_eq = form.rows_of(vertex.y)
-    value = float(problem.c @ x) if vertex.halt is Halt.CONVERGED else np.nan
+    value = float(problem.c @ x) if vertex.halt is Halt.CONVERGED else None
     reasons = {
         Halt.INFEASIBLE: 'phase 1 left a positive artificial sum: no point satisfies the rows and bounds',
         Halt.UNBOUNDED: 'an improving direction has no blocking row: the value decreases without limit',
