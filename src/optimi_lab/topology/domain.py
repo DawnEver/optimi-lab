@@ -27,6 +27,7 @@ from enum import StrEnum
 import numpy as np
 
 from optimi_lab.core.errors import coerce_enum, refuse
+from optimi_lab.topology._cell_arrays import adjacent_cells, frozen, indices, passive_mask, positive_vector
 
 __all__ = ['DesignDomain', 'Neighborhood']
 
@@ -52,14 +53,6 @@ def _simplex_measure(points: np.ndarray) -> np.ndarray:
     return np.sqrt(np.maximum(np.linalg.det(gram), 0.0)) / math.factorial(edges.shape[1])
 
 
-def _frozen(value, dtype, shape_head: tuple[int, ...] | None = None) -> np.ndarray:
-    array = np.array(value, dtype=dtype)
-    if shape_head is not None and array.shape[: len(shape_head)] != shape_head:
-        refuse(f'expected an array of leading shape {shape_head}, got {array.shape}')
-    array.setflags(write=False)
-    return array
-
-
 class DesignDomain:
     """The cells of a density design; see the module docstring. Every array is stored read-only."""
 
@@ -78,27 +71,29 @@ class DesignDomain:
         void: np.ndarray | None = None,
         design_index: np.ndarray | None = None,
     ) -> None:
-        self.centroids = _frozen(centroids, float)
-        n = len(self.centroids)
-        if self.centroids.ndim != 2 or n == 0:
+        self.centroids = frozen(centroids, float)
+        if self.centroids.ndim != 2 or 0 in self.centroids.shape:
             refuse(f'centroids must be a non-empty (n, d) array, got shape {self.centroids.shape}')
+        if not np.isfinite(self.centroids).all():
+            refuse('cell centroids must be finite')
+        n = len(self.centroids)
         if not length_unit:
             refuse('a design domain declares its length unit')
         self.length_unit = length_unit
-        self.measures = _frozen(measures, float, (n,))
-        self.adjacency = _frozen(np.reshape(adjacency, (-1, 2)), int)
-        self.faces = _frozen(faces, float, (len(self.adjacency),))
-        b = len(np.atleast_1d(boundary_cells))
-        self.boundary_cells = _frozen(boundary_cells, int, (b,))
-        self.boundary_faces = _frozen(boundary_faces, float, (b,))
-        self.boundary_distances = _frozen(boundary_distances, float, (b,))
-        self.solid = _frozen(np.zeros(n, bool) if solid is None else solid, bool, (n,))
-        self.void = _frozen(np.zeros(n, bool) if void is None else void, bool, (n,))
-        self.design_index = _frozen(np.arange(n) if design_index is None else design_index, int, (n,))
-        if np.any(self.measures <= 0.0):
-            refuse('every cell measure must be positive')
-        if self.adjacency.size and (self.adjacency.min() < 0 or self.adjacency.max() >= n):
-            refuse(f'adjacency names a cell outside 0..{n - 1}')
+        self.measures = positive_vector(measures, n, 'cell measures')
+        self.adjacency = adjacent_cells(adjacency, n)
+        self.faces = positive_vector(faces, len(self.adjacency), 'interior face measures')
+        self.boundary_cells = indices(boundary_cells, n, 'boundary')
+        b = len(self.boundary_cells)
+        self.boundary_faces = positive_vector(boundary_faces, b, 'boundary face measures')
+        self.boundary_distances = positive_vector(boundary_distances, b, 'boundary distances')
+        self.solid = passive_mask(solid, n, 'solid')
+        self.void = passive_mask(void, n, 'void')
+        self.design_index = indices(
+            np.arange(n) if design_index is None else design_index, n, 'design_index', entity='design variable'
+        )
+        if self.design_index.shape != (n,):
+            refuse(f'design_index must have one entry per cell; need {n}, got {len(self.design_index)}')
         if np.any(self.solid & self.void):
             refuse(f'cells {np.flatnonzero(self.solid & self.void).tolist()} are both solid and void')
         index = self.design_index
@@ -110,8 +105,8 @@ class DesignDomain:
             refuse('every cell is passive: there is nothing to design')
         renumbered = np.full(n, -1, dtype=int)
         renumbered[~passive] = np.unique(index[~passive], return_inverse=True)[1]
-        self.design_index = _frozen(renumbered, int, (n,))
-        self.state = _frozen(self.solid.astype(float), float, (n,))
+        self.design_index = frozen(renumbered, int, (n,))
+        self.state = frozen(self.solid.astype(float), float, (n,))
 
     @property
     def n_cells(self) -> int:
