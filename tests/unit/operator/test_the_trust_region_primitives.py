@@ -7,6 +7,7 @@ import math
 import numpy as np
 import pytest
 
+from optimi_lab.core.errors import Refusal
 from optimi_lab.operator.trust_region import agreement, dogleg, update_radius
 
 _RNG = np.random.default_rng(11)
@@ -39,5 +40,10 @@ def test_dogleg_takes_newton_inside_and_cuts_on_the_boundary() -> None:
 
 
 def test_dogleg_refuses_a_nonconvex_model() -> None:
-    with pytest.raises(ValueError, match='positive definite'):
+    with pytest.raises(Refusal, match='positive definite'):
         dogleg(np.ones(2), lambda v: -v, np.full(2, 10.0), 1.0)
+
+
+def test_update_radius_refuses_disordered_thresholds():
+    with pytest.raises(Refusal, match='0 < poor < good < 1'):
+        update_radius(1.0, 0.5, 1.0, max_radius=10.0, poor=0.8, good=0.2)

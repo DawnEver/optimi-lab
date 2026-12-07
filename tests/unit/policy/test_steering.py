@@ -58,7 +58,7 @@ def test_the_gate_names_the_best_member_and_refuses_at_or_below_the_mean() -> No
     assert 'best: c r2 0' in steering_refusal(members)
     assert 'no pool member reported' in steering_refusal((ScoredModel('b', {}, None),))
     assert steering_refusal((ScoredModel('d', {'r2': 0.1}, None),)) is None
-    with pytest.raises(ValueError, match='never both'):
+    with pytest.raises(Refusal, match='never both'):
         Steering(best=('d', 0.1), refusal='no')
 
 

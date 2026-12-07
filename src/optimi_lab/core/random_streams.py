@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from optimi_lab.core.errors import refuse
+
 __all__ = ['Stream']
 
 
@@ -26,11 +28,11 @@ class Stream:
 
     def __post_init__(self) -> None:
         if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
-            msg = f'a stream seed is a nonnegative int, got {self.seed!r}'
-            raise ValueError(msg)
+            refuse(f'a stream seed is a nonnegative int, got {self.seed!r}; pass the run seed as an int >= 0')
         if not isinstance(self.path, tuple) or not all(isinstance(name, str) and name for name in self.path):
-            msg = f'a stream path is a tuple of nonempty names, got {self.path!r}'
-            raise ValueError(msg)
+            refuse(
+                f'a stream path is a tuple of nonempty names, got {self.path!r}; derive a named child with Stream.child'
+            )
 
     def child(self, name: str) -> Stream:
         """The child stream ``name`` below this one."""
