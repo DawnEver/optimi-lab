@@ -108,7 +108,7 @@ _SHIPPED: Final = frozenset({
     'BARE-INTERPRETER',
     'BARE-PYTHON',
     'BARE-TEST-INVOCATION',
-    'BOXED-CARGO',  # gained 2026-12-07 with the dev-lab c73c4d92 relock
+    'BOXED-CARGO',  # gained 2026-12-07 with the dev-lab 7720c7d2 relock
     'COMMIT-HOOKS-RUN',  # gained 2026-11-13 with dev-lab 61560e40
     'CI-CRON-NEEDS-CONSENT',  # gained 2026-11-18 with dev-lab 551ca2cc
     'CONSENT-CODE-FROM-THE-USER',
@@ -134,12 +134,12 @@ _SHIPPED: Final = frozenset({
     'PUSH-REMOTE-DELETE',
     'RECURSIVE-DELETE',
     'RECURSIVE-GREP',
-    'RECORDS-NEVER-LAND-IN-SCRATCH',  # gained 2026-12-07 with the dev-lab c73c4d92 relock
+    'RECORDS-NEVER-LAND-IN-SCRATCH',  # gained 2026-12-07 with the dev-lab 7720c7d2 relock
     'REMOTE-WRITE-THROUGH-A-DOOR',
     'STATUS-VIA-DOORS',  # replaced REVIEW-STATUS-VIA-DOORS (dev-lab A3 relock): review, hold and security posts
     'REPORTS-LIVE-IN-MEMORY',
     'SUBAGENT-NO-PUSH',
-    'TASK-AUTHORITY-FROM-THE-HARNESS',  # gained 2026-12-07 with the dev-lab c73c4d92 relock
+    'TASK-AUTHORITY-FROM-THE-HARNESS',  # gained 2026-12-07 with the dev-lab 7720c7d2 relock
     'TRACKED-CITES-NO-EPHEMERAL',  # gained 2026-11-18 with dev-lab 551ca2cc
     'TREE-HAS-A-LIVE-RUN',
     'SLEEP-POLL',
@@ -190,7 +190,7 @@ def test_every_rule_is_accounted_for_and_every_remedy_exists() -> None:
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        'upstream text: dev-lab c73c4d92 ships CI-CRON-NEEDS-CONSENT (336 chars) and USER-FROZEN-FILES (670 chars) '
+        'upstream text: dev-lab 7720c7d2 ships CI-CRON-NEEDS-CONSENT (336 chars) and USER-FROZEN-FILES (670 chars) '
         'with a second line over the 320-char budget; no remedy of this repo is involved, so it closes in dev-lab'
     ),
 )
