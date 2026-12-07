@@ -40,7 +40,6 @@ from optimi_lab.topology.provider import PhysicsProvider, TopologyPoint, Topolog
 __all__ = [
     'DEFAULT_CONTINUATION',
     'Continuation',
-    'Iteration',
     'Optimizer',
     'TopologyFailure',
     'TopologyResult',

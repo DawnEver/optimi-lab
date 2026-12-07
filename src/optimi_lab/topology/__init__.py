@@ -5,6 +5,7 @@ density chain (:mod:`~optimi_lab.topology.density`) and the driver; a provider s
 their sensitivities to the physical density.
 """
 
+from optimi_lab.topology.checkpoint import Iteration
 from optimi_lab.topology.connectivity import P_NORM, PENALTY, S_MIN, SelfWeightSupport, VirtualTemperature
 from optimi_lab.topology.density import (
     BUILT_READ,
@@ -25,7 +26,6 @@ from optimi_lab.topology.domain import DesignDomain, Neighborhood
 from optimi_lab.topology.driver import (
     DEFAULT_CONTINUATION,
     Continuation,
-    Iteration,
     Optimizer,
     TopologyFailure,
     TopologyResult,
