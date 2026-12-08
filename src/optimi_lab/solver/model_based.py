@@ -82,7 +82,7 @@ def maximize(
     hi: np.ndarray | None = None,
 ) -> np.ndarray:
     """The best point found for *acquisition* inside ``[lo, hi]`` (default the unit cube): Sobol, then L-BFGS."""
-    from learn_lab.models.response.likelihood import Box  # noqa: PLC0415 -- heavy-optional: loads scipy.interpolate/optimize; deferred to the call
+    from learn_lab.models.response import Box  # noqa: PLC0415 -- heavy-optional: loads scipy.interpolate/optimize; deferred to the call
 
     lo = np.zeros(width) if lo is None else np.asarray(lo, dtype=float)
     hi = np.ones(width) if hi is None else np.asarray(hi, dtype=float)

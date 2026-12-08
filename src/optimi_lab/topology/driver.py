@@ -203,7 +203,10 @@ def topology_optimize(
     def publish(stage: int, upcoming: np.ndarray, last: np.ndarray, state: MMAState | None = None) -> None:
         if checkpoint is not None and context is not None:
             scale = problem.objective_scale
-            assert scale is not None
+            if scale is None:
+                refuse(
+                    'a topology checkpoint is published only after the first evaluation fixed the objective scale -- evaluate a point before publishing'
+                )
             checkpoint(context.record(ContinuationState(stage, upcoming, last, scale, tuple(history), state)))
 
     for stage in range(first, stages):
