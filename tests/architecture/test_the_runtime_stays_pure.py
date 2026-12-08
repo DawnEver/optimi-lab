@@ -76,11 +76,9 @@ LEARN_LAB_SURFACES: Final = frozenset({
 })
 
 #: DECLARED GAP, ceiling only goes DOWN: internal learn-lab reaches waiting on a learn-lab public export.
-#: ``Box`` (the sigmoid-bounded reparameterization) is not exported by ``learn_lab.models.response``.
-LEARN_LAB_INTERNAL_REACHES: Final = {
-    'src/optimi_lab/solver/model_based.py': frozenset({'learn_lab.models.response.likelihood'})
-}
-LEARN_LAB_INTERNAL_REACH_CEILING: Final = 1
+#: CLOSED 2026-12-08 at 0: learn-lab#99 exports ``Box`` from ``learn_lab.models.response`` (toolchain D158 P1).
+LEARN_LAB_INTERNAL_REACHES: Final[dict[str, frozenset[str]]] = {}
+LEARN_LAB_INTERNAL_REACH_CEILING: Final = 0
 
 #: A floor on the scan. Finding no foreign import across three files is not a pure package, it is a
 #: walk that stopped reaching one.
