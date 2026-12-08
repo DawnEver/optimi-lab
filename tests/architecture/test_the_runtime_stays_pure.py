@@ -51,7 +51,6 @@ RUNTIME: Final = frozenset({'numpy', 'scipy', 'lab-commons', 'numerics-lab', 'le
 #: The import roots those distributions provide, plus the package itself. scikit-learn left the
 #: runtime with P10 (plan R1, D58); learn-lab, the sixth entry (A1, 2026-11-07), owns every surrogate model.
 RUNTIME_IMPORT_ROOTS: Final = frozenset({
-    'learn_lab',
     'numpy',
     'scipy',
     'optimi_lab',
@@ -61,6 +60,27 @@ RUNTIME_IMPORT_ROOTS: Final = frozenset({
     'lab_commons.temp',
     'numerics_lab',
 })
+
+#: THE learn-lab PUBLIC SURFACES optimi may import, matched EXACTLY (not as prefixes): a submodule under one of
+#: them -- ``learn_lab.models.response.likelihood`` -- is that package's internal and is refused by name.
+#: AGENTS.md's runtime invariant cites this set as its source (D158, 2026-12-07).
+LEARN_LAB_SURFACES: Final = frozenset({
+    'learn_lab.protocol',
+    'learn_lab.registry',
+    'learn_lab.validity',
+    'learn_lab.validation',
+    'learn_lab.calibration',
+    'learn_lab.space',
+    'learn_lab.models.response',
+    'learn_lab.models.classifier',
+})
+
+#: DECLARED GAP, ceiling only goes DOWN: internal learn-lab reaches waiting on a learn-lab public export.
+#: ``Box`` (the sigmoid-bounded reparameterization) is not exported by ``learn_lab.models.response``.
+LEARN_LAB_INTERNAL_REACHES: Final = {
+    'src/optimi_lab/solver/model_based.py': frozenset({'learn_lab.models.response.likelihood'})
+}
+LEARN_LAB_INTERNAL_REACH_CEILING: Final = 1
 
 #: A floor on the scan. Finding no foreign import across three files is not a pure package, it is a
 #: walk that stopped reaching one.
@@ -83,8 +103,8 @@ SOURCE_FILE_HEADROOM: Final = 12
 _CEILINGS: Final = ('<', '==', '~=')
 
 
-def foreign_roots(module: ast.Module, allowed: frozenset[str]) -> frozenset[str]:
-    """The imports in *module* that are neither stdlib nor under an *allowed* dotted prefix.
+def foreign_roots(module: ast.Module, allowed: frozenset[str], exact: frozenset[str] = frozenset()) -> frozenset[str]:
+    """The imports in *module* that are neither stdlib, under an *allowed* dotted prefix, nor an *exact* surface.
 
     THE GUARD. Relative imports carry no root and are skipped. An import is named by its root (`a` for
     `a.b`), except under a root that is only PARTLY allowed (`lab_commons`, of which only `outcomes`
@@ -97,10 +117,14 @@ def foreign_roots(module: ast.Module, allowed: frozenset[str]) -> frozenset[str]
             names.extend(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             names.append(node.module)
-    partial = {prefix.split('.')[0] for prefix in allowed if '.' in prefix}
+    partial = {prefix.split('.')[0] for prefix in allowed | exact if '.' in prefix}
     for name in names:
         root = name.split('.')[0]
-        if root in sys.stdlib_module_names or any(name == a or name.startswith(a + '.') for a in allowed):
+        if (
+            root in sys.stdlib_module_names
+            or name in exact
+            or any(name == a or name.startswith(a + '.') for a in allowed)
+        ):
             continue
         roots.add(name if root in partial else root)
     return frozenset(roots)
@@ -217,8 +241,14 @@ def test_no_shipped_module_imports_outside_the_runtime_set() -> None:
     offenders = {
         path.relative_to(_ROOT).as_posix(): sorted(found)
         for path in files
-        if (found := foreign_roots(ast.parse(path.read_text(encoding='utf-8')), RUNTIME_IMPORT_ROOTS))
+        if (
+            found := foreign_roots(
+                ast.parse(path.read_text(encoding='utf-8')), RUNTIME_IMPORT_ROOTS, LEARN_LAB_SURFACES
+            )
+            - LEARN_LAB_INTERNAL_REACHES.get(path.relative_to(_ROOT).as_posix(), frozenset())
+        )
     }
+    assert len(LEARN_LAB_INTERNAL_REACHES) <= LEARN_LAB_INTERNAL_REACH_CEILING
     assert not offenders, (
         f'{offenders} import distributions outside the declared runtime. Either the import goes, or '
         f'the distribution is added to RUNTIME and to [project.dependencies] as a deliberate cost to '
@@ -227,7 +257,20 @@ def test_no_shipped_module_imports_outside_the_runtime_set() -> None:
 
 
 @pytest.mark.parametrize(
-    'planted', ['structlog', 'pint', 'pydantic', 'matplotlib', 'sklearn', 'lab_commons', 'lab_commons.log', 'dev_lab']
+    'planted',
+    [
+        'learn_lab',
+        'learn_lab.models.response.likelihood',
+        'learn_lab.models',
+        'structlog',
+        'pint',
+        'pydantic',
+        'matplotlib',
+        'sklearn',
+        'lab_commons',
+        'lab_commons.log',
+        'dev_lab',
+    ],
 )
 def test_the_guard_names_a_planted_heavyweight(planted: str) -> None:
     """THE CONTROL. Plant the import in a module and call the REAL guard, not a copy of it.
@@ -236,7 +279,7 @@ def test_the_guard_names_a_planted_heavyweight(planted: str) -> None:
     list of what a well-meaning commit is most likely to add back.
     """
     module = ast.parse(f'import numpy\nfrom {planted} import thing\n\n\ndef f():\n    return thing\n')
-    assert foreign_roots(module, RUNTIME_IMPORT_ROOTS) == frozenset({planted}), (
+    assert foreign_roots(module, RUNTIME_IMPORT_ROOTS, LEARN_LAB_SURFACES) == frozenset({planted}), (
         f'the guard did not name a planted {planted!r} import. A scan that cannot fail on a planted '
         f'violation is not evidence about the tree it reports green.'
     )
@@ -280,3 +323,11 @@ def test_the_r1_guard_names_a_planted_scipy_algorithm() -> None:
         'from scipy.linalg import lstsq\nimport scipy.sparse as sp\n'
     )
     assert scipy_beyond_r1(planted) == {'scipy.stats', 'scipy.optimize', 'scipy.linalg'}
+
+
+def test_agents_md_cites_the_learn_lab_surfaces() -> None:
+    """AGENTS.md names learn-lab in the runtime and cites ``LEARN_LAB_SURFACES`` here as the one source of the list."""
+    text = (_ROOT / 'AGENTS.md').read_text(encoding='utf-8')
+    assert 'learn-lab' in text and 'LEARN_LAB_SURFACES' in text, (
+        'AGENTS.md must name learn-lab as runtime and cite LEARN_LAB_SURFACES in this file as its allow set.'
+    )

@@ -24,11 +24,12 @@ from dataclasses import dataclass, field
 from typing import Final
 
 import numpy as np
-from learn_lab.models.response.polynomial import Ridge
+from learn_lab.models.response import Ridge
 from learn_lab.registry import surrogate
 from learn_lab.validation import cross_validate, scored_fit
 from learn_lab.validity import BoxEnvelope
 
+from optimi_lab.core.errors import refuse
 from optimi_lab.core.pareto import constrained_non_dominated_sorting
 from optimi_lab.metric.indicators import igd_plus
 from optimi_lab.metric.statistics import kendall_tau_b, spearman
@@ -231,10 +232,10 @@ def feasibility_probability(mean: np.ndarray, sd: np.ndarray, bounds: Sequence[C
 
 
 def balanced_accuracy(truth: np.ndarray, predicted: np.ndarray) -> float:
-    """Mean of the two class recalls; NaN when a class is absent from the truth."""
+    """Mean of the two class recalls; refused when a class is absent from the truth."""
     truth, predicted = np.asarray(truth, dtype=bool), np.asarray(predicted, dtype=bool)
     if truth.all() or not truth.any():
-        return float('nan')
+        refuse(f'balanced accuracy needs both classes in the truth, got {int(truth.sum())} of {truth.size} true')
     return float((np.mean(predicted[truth]) + np.mean(~predicted[~truth])) / 2)
 
 
@@ -258,14 +259,16 @@ def front_recovery(
     """Deb-front membership precision / recall, and IGD+ (in ``span`` units) of the predicted front's truly
     feasible TRUE values against the true front.
     """
+    if not np.any(truth_ok):
+        refuse('front recovery needs at least 1 truly feasible point: with none there is no true front to recover')
     true_front = _feasible_front_mask(truth_min, truth_ok)
     pred_front = _feasible_front_mask(predicted_min, predicted_ok)
     hit = np.sum(true_front & pred_front)
     chosen = truth_min[pred_front & truth_ok] / span
     return {
         'precision': float(hit / pred_front.sum()) if pred_front.any() else 0.0,
-        'recall': float(hit / true_front.sum()) if true_front.any() else float('nan'),
-        'igd_plus': igd_plus(chosen, truth_min[true_front] / span) if true_front.any() else float('nan'),
+        'recall': float(hit / true_front.sum()),
+        'igd_plus': igd_plus(chosen, truth_min[true_front] / span),
     }
 
 

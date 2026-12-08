@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from optimi_lab.metric import fixed_normalization, pinned_normalization
+from optimi_lab.metric import fixed_normalization, pinned_frames
+from optimi_lab.study import pinned_normalization
 
 
 def test_the_first_read_pins_and_a_later_read_keeps_the_frame(tmp_path: Path) -> None:
@@ -29,3 +30,9 @@ def test_a_key_with_no_rows_is_not_pinned_and_nothing_is_written(tmp_path: Path)
     assert pinned_normalization(path, {'a': np.empty((0, 2))}) == {}
     assert not path.exists()
     assert list(tmp_path.iterdir()) == []
+
+
+def test_the_pure_frames_keep_a_pinned_key_and_skip_an_empty_one() -> None:
+    pinned = {'a': (np.zeros(2), np.ones(2))}
+    frames = pinned_frames(pinned, {'a': np.array([[5.0, 5.0]]), 'b': np.empty((0, 2))})
+    assert frames.keys() == {'a'} and frames['a'] is pinned['a']

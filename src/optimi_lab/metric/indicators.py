@@ -4,19 +4,17 @@ The analytic benchmark problems are :mod:`optimi_lab.benchmark`. Minimization fr
 volume is in the product of the objectives' units, a distance in their common unit.
 
 Many-objective reading of one run against a reference set (both in ONE fixed frame,
-:func:`fixed_normalization`, pinned across reports by :func:`pinned_normalization`, so nothing is
+:func:`fixed_normalization`, pinned across reports by :func:`pinned_frames`, so nothing is
 rescaled per run): Schott's :func:`spacing`, Zhou et al.'s
 :func:`generalized_spread`, the attained share :func:`coverage`, and :func:`front_metrics` -- every
 one of them plus IGD+ and hypervolume at several reference levels. :func:`within_budget` is the
 equal-budget cut: how many leading rows a solve budget pays for.
 """
 
-import json
-import os
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
 import numpy as np
+from lab_commons.outcomes import Cell, Reason, Status
 
 from optimi_lab.core.errors import refuse, require_finite
 from optimi_lab.core.pareto import non_dominated_sorting
@@ -34,7 +32,7 @@ __all__ = [
     'hypervolume_mc',
     'igd',
     'igd_plus',
-    'pinned_normalization',
+    'pinned_frames',
     'spacing',
     'spread',
     'within_budget',
@@ -189,39 +187,28 @@ def fixed_normalization(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return ideal, np.where(nadir <= ideal, ideal + 1.0, nadir)
 
 
-def pinned_normalization(path: Path, points: Mapping[str, np.ndarray]) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Each key's ``(ideal, nadir)``, PINNED in the JSON file *path* the first time the key is read.
+def pinned_frames(
+    pinned: Mapping[str, tuple[np.ndarray, np.ndarray]], points: Mapping[str, np.ndarray]
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """*pinned* frames plus each NEW key's :func:`fixed_normalization` of its minimized *points*.
 
     A frame derived from the union of the runs present moves as runs are added, so one run scores
-    differently in two reports. The first read of a key fixes its frame (:func:`fixed_normalization`
-    of its minimized *points*) and every later read returns the pinned one; a key first seen later is
-    pinned then, never re-derived; a key with no rows is skipped. Delete the file to re-pin deliberately.
-    The file is replaced atomically, so a reader never sees a half-written frame.
+    differently in two reports. A key already in *pinned* keeps its frame and is never re-derived; a key
+    first seen here is pinned now; a key with no rows is skipped. Storing the frames is the caller's
+    (:func:`optimi_lab.study.pinned_normalization` keeps them in a JSON file).
     """
-    pinned = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
-    fresh = {}
+    frames = dict(pinned)
     for key in sorted(points):
         rows = np.asarray(points[key], dtype=float)
-        if key in pinned or not rows.size:
-            continue
-        ideal, nadir = fixed_normalization(rows)
-        fresh[key] = {'lower': ideal.tolist(), 'upper': nadir.tolist()}
-    if fresh:
-        pinned |= fresh
-        path.parent.mkdir(parents=True, exist_ok=True)
-        staged = path.with_name(f'{path.name}.{os.getpid()}.tmp')
-        staged.write_text(json.dumps(pinned, indent=1, sort_keys=True) + '\n', encoding='utf-8')
-        staged.replace(path)
-    return {
-        key: (np.array(frame['lower'], dtype=float), np.array(frame['upper'], dtype=float))
-        for key, frame in pinned.items()
-    }
+        if key not in frames and rows.size:
+            frames[key] = fixed_normalization(rows)
+    return frames
 
 
 def spacing(front: np.ndarray) -> float:
     """Schott's spacing: the standard deviation of each point's L1 distance to its nearest neighbor (0 = even)."""
     if len(front) < 2:
-        return float('nan')
+        refuse(f'spacing needs at least 2 front points, got {len(front)}')
     d = np.abs(front[:, None, :] - front[None, :, :]).sum(axis=-1)
     np.fill_diagonal(d, np.inf)
     nearest = d.min(axis=1)
@@ -231,7 +218,7 @@ def spacing(front: np.ndarray) -> float:
 def generalized_spread(front: np.ndarray, reference: np.ndarray) -> float:
     """Zhou et al.'s Delta*: the reference's per-axis extremes reached and nearest gaps even (0 ideal)."""
     if len(front) < 2:
-        return float('nan')
+        refuse(f'generalized spread needs at least 2 front points, got {len(front)}')
     extremes = reference[np.argmin(reference, axis=0)]
     d_extreme = np.array([np.linalg.norm(front - e, axis=1).min() for e in extremes])
     d = np.linalg.norm(front[:, None, :] - front[None, :, :], axis=-1)
@@ -250,8 +237,12 @@ def coverage(front: np.ndarray, reference: np.ndarray) -> float:
 
 def front_metrics(
     feasible: np.ndarray, reference: np.ndarray, *, references: Sequence[float] = FRONT_REFERENCES
-) -> dict[str, float]:
-    """``HV(r)`` per reference level, ``IGD+``, ``coverage``, ``spacing`` and ``spread`` of normalized rows."""
+) -> Cell:
+    """``HV(r)`` per reference level, ``IGD+``, ``coverage``, ``spacing`` and ``spread`` of normalized rows.
+
+    An ``OK`` cell; ``PARTIAL`` without ``spacing`` and ``spread`` when the front has fewer than 2 points, its
+    reason (kind ``undefined_metric``) naming the minimum -- an undefined metric is never a NaN.
+    """
     front = _first_front(feasible) if len(feasible) else np.empty((0, reference.shape[1]))
     out = {}
     for r in references:
@@ -259,9 +250,12 @@ def front_metrics(
         out[f'HV({r})'] = float(hypervolume(inside, np.full(reference.shape[1], r))) if len(inside) else 0.0
     out['IGD+'] = float(igd_plus(front, reference)) if len(front) else float('inf')
     out['coverage'] = coverage(front, reference)
+    if len(front) < 2:
+        text = f'spacing and spread need at least 2 front points, got {len(front)}'
+        return Cell(Status.PARTIAL, out, Reason('undefined_metric', text))
     out['spacing'] = spacing(front)
     out['spread'] = generalized_spread(front, reference)
-    return out
+    return Cell(Status.OK, out)
 
 
 def within_budget(costs: Sequence[float], budget: float) -> int:

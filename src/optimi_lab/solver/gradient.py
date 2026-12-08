@@ -132,7 +132,7 @@ class GradientSolver:
             self._asked[self._next.identity.key] = key
         except Unevaluable as failure:
             x = self._x0 if self._x0.ndim == 1 else self._x0[0]
-            self._solution = Solution(Halt.UNEVALUABLE, x, None, 0, float('nan'), reason=str(failure))
+            self._solution = Solution(Halt.UNEVALUABLE, x, None, 0, None, reason=str(failure))
             self._next = None
 
     def ask(self, capacity: int) -> Sequence[Action]:

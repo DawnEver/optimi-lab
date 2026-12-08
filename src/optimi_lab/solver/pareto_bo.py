@@ -20,6 +20,8 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
+from numerics_lab.linear import LinearSolveError
+from numerics_lab.linear.cholesky import JitteredCholesky, jittered_cholesky
 
 from optimi_lab.core import refuse
 from optimi_lab.operator import (
@@ -38,6 +40,14 @@ if TYPE_CHECKING:
     from learn_lab.models.response import FittedGaussianProcess
 
 __all__ = ['HypervolumeImprovement', 'ParEGO', 'ehvi', 'nehvi', 'parego']
+
+
+def _factor(covariance: np.ndarray) -> JitteredCholesky | None:
+    """numerics-lab's jittered Cholesky of *covariance*, or ``None`` when no rung factors it."""
+    try:
+        return jittered_cholesky(covariance)
+    except LinearSolveError:
+        return None
 
 
 class ParEGO(ModelBased):
@@ -134,13 +144,11 @@ class HypervolumeImprovement(ModelBased):
         log_pf: Callable[[np.ndarray], np.ndarray],
     ) -> Acquisition:
         """NEHVI with the baseline drawn once and each candidate drawn CONDITIONALLY on it (exactly joint)."""
-        from learn_lab.models.response.likelihood import factor  # noqa: PLC0415 -- heavy-optional: loads scipy.interpolate/optimize; deferred to the call
-
         m, s = len(self._problem.objectives), self._samples
         drawn = model.draw(baseline, self._rng.standard_normal((s, len(baseline), m))) if len(baseline) else None
         own = self._rng.standard_normal((s, m))
         mean_b = model.predict(baseline).mean if len(baseline) else None
-        chols = [factor(block) for block in model.posterior_covariance(baseline, baseline)] if len(baseline) else []
+        chols = [_factor(block) for block in model.posterior_covariance(baseline, baseline)] if len(baseline) else []
         if any(c is None for c in chols):
             refuse('the baseline posterior covariance cannot be factored even with jitter')
 

@@ -82,11 +82,11 @@ def benders(
     for iteration in range(1, max_iterations + 1):
         found = milp(problem, np.append(integer, False)) if integer.any() else lp(problem)
         if found.halt is not Halt.CONVERGED:
-            return StructuredSolution(found.halt, found.x, np.nan, iteration, reason=f'master: {found.reason}')
+            return StructuredSolution(found.halt, found.x, None, iteration, reason=f'master: {found.reason}')
         x, lower = found.x[:-1], found.value
         sub, mu = _recourse(q, t, w, h, x)
         if sub.halt is Halt.UNBOUNDED:
-            return StructuredSolution(Halt.UNBOUNDED, x, np.nan, iteration, reason='the recourse is unbounded')
+            return StructuredSolution(Halt.UNBOUNDED, x, None, iteration, reason='the recourse is unbounded')
         if mu is not None:
             row, side = np.append(-(mu @ t), 0.0), -(mu @ h)
         else:

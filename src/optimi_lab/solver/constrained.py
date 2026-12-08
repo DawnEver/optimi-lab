@@ -67,8 +67,9 @@ def _solution(
     evidence: tuple[str, ...] = (),
 ) -> Solution:
     (lo, hi), (y, z) = box, multipliers
-    residual = kkt_residual(point, lo, hi, y=y, z=z)
-    return Solution(halt, point.x, point, iterations, residual.worst, reason=reason, evidence=evidence)
+    worst = kkt_residual(point, lo, hi, y=y, z=z).worst
+    measured = None if np.isnan(worst) else worst  # a non-finite oracle answer leaves the residual uncomputed
+    return Solution(halt, point.x, point, iterations, measured, reason=reason, evidence=evidence)
 
 
 def _secant(model: np.ndarray, old: Linearization, new: Linearization, y, z) -> tuple[np.ndarray, bool]:

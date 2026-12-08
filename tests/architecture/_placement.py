@@ -274,7 +274,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'walk, the docstring blanker, the delegation reader, the `Density` class and `measure_density` are '
         'DELETED from here -- what is left of the machinery is five BINDERS supplying the arguments the kit '
         'refuses to default. The row stays STAYS rather than becoming a SPLITS because there is no longer a '
-        'family half in it to split off. RE-MEASURED 2026-12-07 after the dev-lab 7720c7d2 relock rows: own=538 hits=51 -> 9.48%, up from own=537 hits=51 -> 9.50% on 2026-12-02 after the config-key binder, up from own=535 hits=51 -> 9.53%, from the 2026-11-26 layout-binder reading of own=534 hits=51 -> 9.55%, up from own=532 hits=51 -> 9.59% after integrate/main 5fe9ab7, down from own=536 hits=49 -> 9.14% after the private-box binder and BELOW_THE_BAR rows (optimi-lab #221) once the retired month-summary row left, down from own=538 hits=48 -> 8.92% earlier that day, up from own=526 hits=45 -> 8.56% on 2026-11-13 after the temp-prefix binder row, up from own=523 hits=45 -> 8.60% on 2026-11-11 after the CI-workflow row named its workflow set, up from own=521 hits=45 -> 8.64% on 2026-11-07 after the no-CJK binder left for the always-on family test, down from own=527 hits=46 -> 8.73% the same day after the dated-anchor rows, up from own=525 hits=46 -> 8.76% on 2026-10-29 after the CI-workflow row, up from own=522 hits=46 -> 8.81% on 2026-10-27 after the A3 [tool.dev_lab] rename, down from own=524 hits=47 -> 8.97% on 2026-10-26 after the review-command binder row, up from own=523 hits=47 -> 8.99% on 2026-10-24 after the dev-lab 997e21a rows, up from '
+        'family half in it to split off. RE-MEASURED 2026-12-07 after the D158 walls rows: own=547 hits=52 -> 9.51%, up from own=538 hits=51 -> 9.48% the same day after the dev-lab 7720c7d2 relock rows, up from own=537 hits=51 -> 9.50% on 2026-12-02 after the config-key binder, up from own=535 hits=51 -> 9.53%, from the 2026-11-26 layout-binder reading of own=534 hits=51 -> 9.55%, up from own=532 hits=51 -> 9.59% after integrate/main 5fe9ab7, down from own=536 hits=49 -> 9.14% after the private-box binder and BELOW_THE_BAR rows (optimi-lab #221) once the retired month-summary row left, down from own=538 hits=48 -> 8.92% earlier that day, up from own=526 hits=45 -> 8.56% on 2026-11-13 after the temp-prefix binder row, up from own=523 hits=45 -> 8.60% on 2026-11-11 after the CI-workflow row named its workflow set, up from own=521 hits=45 -> 8.64% on 2026-11-07 after the no-CJK binder left for the always-on family test, down from own=527 hits=46 -> 8.73% the same day after the dated-anchor rows, up from own=525 hits=46 -> 8.76% on 2026-10-29 after the CI-workflow row, up from own=522 hits=46 -> 8.81% on 2026-10-27 after the A3 [tool.dev_lab] rename, down from own=524 hits=47 -> 8.97% on 2026-10-26 after the review-command binder row, up from own=523 hits=47 -> 8.99% on 2026-10-24 after the dev-lab 997e21a rows, up from '
         'own=519 hits=47 -> 9.06% after dev-lab delegation and new binders on 2026-10-23, up from '
         'own=506 hits=45 -> 8.89% after the box-marker rows, up from own=505 hits=45 -> 8.91% after the architecture-reds re-reading, down from own=557 project=48 -> 8.62% after the P9 rows on P12 the same '
         'day, up from own=553 project=48 -> 8.68% earlier the same day, up from own=548 project=44 -> 8.58% '
@@ -516,6 +516,12 @@ PLACEMENT: Final[dict[str, Placement]] = {
         "ARRIVED 2026-10-04 with the consumer-facts merge: the family's `collectcensus` row for this repo's "
         'test tree. RE-MEASURED 2026-11-18 after the D42 adoption (unresolved pytest recorded): own=23 hits=2, up from own=20 hits=2 on 2026-11-08 after A1 (scikit-learn left the dev group), down from own=21 hits=1 on 2026-10-23 after dependency-group adoption, itself up from own=20 hits=1 on 2026-10-04.',
     ),
+    'tests/architecture/test_the_library_keeps_its_walls.py': Placement(
+        STAYS,
+        "ARRIVED 2026-12-07 with D158: three guards stated in this library's terms -- refuse() not raw "
+        'ValueError/TypeError/assert under src, no file I/O in metric/ or core/, no seed/rng defaulting to None. '
+        'Each scans `src/optimi_lab` with its own planted control; nothing here is a twin of a family scanner.',
+    ),
     'tests/architecture/test_no_reflection.py': Placement(
         STAYS,
         'ARRIVED 2026-09-26 with the family-wide reflection ban. Since lab-commons a2f50b9 the AST walk is the '
@@ -661,8 +667,8 @@ PLACEMENT: Final[dict[str, Placement]] = {
         "than supporting one: MEASURED 2026-09-17, this file and the sibling lab's same-named module are 462 "
         'lines together with 410 differing -- 89% DIFFERENT, so the shared name is not shared code. '
         "Its three properties are stated in this package's terms and its size band is this "
-        "package's datum (320, measured against a largest module of 261). RE-MEASURED 2026-11-26: "
-        'own=174 hits=10 -> 5.75%, over the bar since its LAZY_IMPORT_PINS name the optimi_lab solver modules, '
+        "package's datum (320, measured against a largest module of 261). RE-MEASURED 2026-12-07: "
+        'own=173 hits=9 -> 5.2% after the pareto_bo pin left (D158), down from own=174 hits=10 -> 5.75% on 2026-11-26, over the bar since its LAZY_IMPORT_PINS name the optimi_lab solver modules, '
         'up from own=162 repo=1 -> 0.62% on 2026-10-17 and own=153 repo=1 -> 0.65% on 2026-09-17, when it was '
         'a `BELOW_THE_BAR` row.',
     ),
@@ -746,7 +752,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'path resolution, no configuration file" -- and `pyproject.toml` repeats it in a comment. Until this '
         'file both were PROSE, and a `structlog` import added to one function would have left every word of '
         "the claim reading exactly as it does now. Which three distributions are permitted is this library's "
-        "decision and nobody else's. RE-MEASURED 2026-11-13 after lab_commons.temp was admitted by name: own=152 hits=2 -> 1.32%, up from own=151 hits=2 -> 1.32% on 2026-11-08 after A1 (learn-lab joined the runtime), up from own=150 hits=2 -> 1.33% on 2026-10-23 after development-group isolation and URL-composition guards, itself up from "
+        "decision and nobody else's. RE-MEASURED 2026-12-07 after LEARN_LAB_SURFACES narrowed learn-lab to its public surfaces (D158): own=193 hits=3 -> 1.55%, up from own=152 hits=2 -> 1.32% on 2026-11-13 after lab_commons.temp was admitted by name, up from own=151 hits=2 -> 1.32% on 2026-11-08 after A1 (learn-lab joined the runtime), up from own=150 hits=2 -> 1.33% on 2026-10-23 after development-group isolation and URL-composition guards, itself up from "
         'own=126 hits=2 -> 1.59% after P11, up from own=125 repo=2 -> 1.6% after P9 admitted numerics-lab, up from own=109 repo=1 -> 0.92% after P12 '
         'added the R1 scipy guard, down from own=90 repo=1 -> 1.11% after P8 admitted lab_commons.outcomes on '
         '2026-10-17, down from own=84 repo=2 -> 2.38% on 2026-09-19, down from own=86 repo=2 -> 2.33% on '
@@ -925,6 +931,12 @@ MINIMUM_REFUSES: Final = 0.65
 #: `test_the_public_surface_is_declared.py` LEFT on 2026-11-26 (own=174 hits=10 -> 5.75%): its
 #: LAZY_IMPORT_PINS now name the optimi_lab solver modules whose surrogate imports are deferred.
 BELOW_THE_BAR: Final[dict[str, str]] = {
+    'tests/architecture/test_the_library_keeps_its_walls.py': (
+        'MEASURED 2026-12-07: own=93 hits=2 -> 2.15%, forty-three lines over the binder ceiling. The lines are '
+        'three AST walks (raw raise/assert, I/O imports, None-defaulted seed) and their planted controls, stated '
+        'in Python nouns a repo-noun scan cannot see. THE SEAM IT OWES is upstream: a `dev_lab.dev.famtests` '
+        'scanner per wall would leave only the allow-set and the package names here.'
+    ),
     'tests/architecture/test_the_dependency_door_is_wired.py': (
         'MEASURED 2026-11-26: own=54 hits=1 -> 1.85%, four lines over the binder ceiling. The four are the '
         'private box machine file (optimi-lab #221): a TOML string and the fixture lines that declare it, '

@@ -76,7 +76,7 @@ def test_d127_random_convex_qps_satisfy_their_kkt_certificate(seed: int) -> None
 def test_d127_an_infeasible_qp_is_named_with_its_least_violating_point() -> None:
     found = qp(LinearProgram([0.0], a_ub=[[1.0], [-1.0]], b_ub=[1.0, -2.0], lo=[-np.inf]), np.eye(1))
     assert found.halt is Halt.INFEASIBLE
-    assert np.isnan(found.value)
+    assert found.value is None
 
 
 def test_d127_planted_control_dropping_the_equality_row_misses_the_simplex_projection() -> None:

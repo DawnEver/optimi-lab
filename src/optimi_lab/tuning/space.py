@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 
-from learn_lab import space as tuned
+import learn_lab.space as tuned
 
 from optimi_lab.core.errors import refuse
 from optimi_lab.problem import Categorical, Integer, Real, Scale, Space, Variable
