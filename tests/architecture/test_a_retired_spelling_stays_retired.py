@@ -35,12 +35,31 @@ from pathlib import Path
 from typing import Final
 
 from dev_lab.dev import floors
-from dev_lab.dev.retirementclass import refusals
+from dev_lab.dev.retired import FAMILY, Row, row_defects
+
+#: The class rules of dev_lab.dev.retired (D625) judged over ``(replacement, decision, class)`` rows; the rows
+#: carry no date, so a fixed one stands in and only the class rules (and a missing class) can fail.
+_SINCE = '2026-12-10'
+
+
+def refusals(rows: Mapping[str, tuple[str, ...]]) -> list[str]:
+    found: list[str] = []
+    for spelling, entry in rows.items():
+        if len(entry) != 3:
+            found.append(f'{spelling!r}: unclassified -- a row is (replacement, decision, class)')
+            continue
+        new, why, cls = entry
+        row = Row(
+            'public-name', spelling, cls, _SINCE, FAMILY, door=new, new=new if cls == 'renamed' else '', ruling=why
+        )
+        found += [f'{spelling!r}: {defect}' for defect in row_defects(row)]
+    return found
+
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
 
 #: A retired spelling to (its REPLACEMENT -- what a reader who reaches for the old name writes now --, the
-#: decision that retired it, its class -- `dev_lab.dev.retirementclass`, keep-valuable-options).
+#: decision that retired it, its class -- `dev_lab.dev.retired`, keep-valuable-options).
 #: Taken from the two breaking commits that removed them, `refactor(core)!` and
 #: `refactor(algorithms,surrogates)!`.
 _SEP = '2026-09, refactor(core)! and refactor(algorithms,surrogates)!: the 0.3 surface removed with no shim'
