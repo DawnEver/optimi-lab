@@ -31,23 +31,34 @@ from optimi_lab.topology.driver import (
     TopologyResult,
     topology_optimize,
 )
+from optimi_lab.topology.feature_size import FLATNESS, FeatureSizeConstraint, cell_gradient, core_value
 from optimi_lab.topology.interpolation import Interpolation, interpolate, ks, p_norm
 from optimi_lab.topology.measures import component_labels, components, feature_sizes, member_widths, volume_fraction
-from optimi_lab.topology.provider import PhysicsProvider, ProviderResponse, Role, TopologyPoint, TopologyProblem
+from optimi_lab.topology.provider import (
+    Continued,
+    PhysicsProvider,
+    ProviderResponse,
+    Role,
+    TopologyPoint,
+    TopologyProblem,
+)
 from optimi_lab.topology.verify import GradientCheck, ResponseCheck, fd_check, verify_gradients
 
 __all__ = [
     'BUILT_READ',
     'DEFAULT_CONTINUATION',
+    'FLATNESS',
     'NOMINAL_ETA',
     'PENALTY',
     'P_NORM',
     'ROBUST_ETAS',
     'S_MIN',
     'Continuation',
+    'Continued',
     'DensityFilter',
     'DesignChain',
     'DesignDomain',
+    'FeatureSizeConstraint',
     'GradientCheck',
     'HelmholtzFilter',
     'Interpolation',
@@ -67,8 +78,10 @@ __all__ = [
     'TopologyResult',
     'VirtualTemperature',
     'built',
+    'cell_gradient',
     'component_labels',
     'components',
+    'core_value',
     'fd_check',
     'feature_sizes',
     'grayness',

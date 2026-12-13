@@ -35,7 +35,7 @@ from optimi_lab.core.errors import coerce_enum, refuse
 from optimi_lab.solver.moving_asymptotes import MMAState, mma
 from optimi_lab.topology.checkpoint import CheckpointContext, ContinuationState, Iteration, stage_converged
 from optimi_lab.topology.density import ROBUST_ETAS, DensityFilter, DesignChain, HelmholtzFilter
-from optimi_lab.topology.provider import PhysicsProvider, TopologyPoint, TopologyProblem, constraint_rows
+from optimi_lab.topology.provider import Continued, PhysicsProvider, TopologyPoint, TopologyProblem, constraint_rows
 
 __all__ = [
     'DEFAULT_CONTINUATION',
@@ -212,6 +212,8 @@ def topology_optimize(
     for stage in range(first, stages):
         beta = continuation.betas[stage]
         chain.beta = float(beta)
+        if isinstance(provider, Continued):
+            provider.at_beta(chain.beta)
         already_evaluated = sum(it.stage == stage for it in history)
         previous = [accepted if already_evaluated else design]
         last: list[TopologyPoint] = []
