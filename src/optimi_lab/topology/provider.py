@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 
@@ -32,7 +32,15 @@ from optimi_lab.topology.density import DesignChain, grayness
 from optimi_lab.topology.domain import DesignDomain
 from optimi_lab.topology.interpolation import ks
 
-__all__ = ['PhysicsProvider', 'ProviderResponse', 'Role', 'TopologyPoint', 'TopologyProblem', 'constraint_rows']
+__all__ = [
+    'Continued',
+    'PhysicsProvider',
+    'ProviderResponse',
+    'Role',
+    'TopologyPoint',
+    'TopologyProblem',
+    'constraint_rows',
+]
 
 
 class Role(StrEnum):
@@ -84,6 +92,17 @@ class PhysicsProvider(Protocol):
     responses: tuple[ProviderResponse, ...]
 
     def evaluate(self, physical: np.ndarray) -> Mapping[str, tuple[float, np.ndarray]]: ...
+
+
+@runtime_checkable
+class Continued(Protocol):
+    """PROPOSED (motronics B52 PA-013 S4): a provider told each continuation stage's projection sharpness.
+
+    :func:`~.driver.topology_optimize` calls ``at_beta(beta)`` before the stage's first evaluation, so a
+    response gated on the stage (:class:`~.feature_size.FeatureSizeConstraint`) reads it.
+    """
+
+    def at_beta(self, beta: float) -> None: ...
 
 
 @dataclass(frozen=True, slots=True, eq=False)
