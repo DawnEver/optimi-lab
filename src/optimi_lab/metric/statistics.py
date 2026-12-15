@@ -26,6 +26,7 @@ from scipy.special import ndtr
 from optimi_lab.core import refuse
 
 __all__ = [
+    'BootstrapInterval',
     'RankTest',
     'bootstrap_interval',
     'cluster_bootstrap',
@@ -38,6 +39,21 @@ __all__ = [
     'spearman',
     'wilson',
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class BootstrapInterval:
+    """Percentile bootstrap interval ``(low, high)`` and how many of ``n_resamples`` draws were finite.
+
+    Non-finite draws (such as a correlation whose resample collapsed to a constant) are dropped rather
+    than propagating silently to ``nan``; ``finite_draws`` records the draw count the percentiles rest
+    on. When no draw is finite, ``low`` and ``high`` are ``nan`` with ``finite_draws == 0``.
+    """
+
+    low: float
+    high: float
+    finite_draws: int
+    n_resamples: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,15 +144,23 @@ def bootstrap_interval(
     confidence: float,
     n_resamples: int,
     rng: np.random.Generator,
-) -> tuple[float, float]:
-    """The percentile bootstrap interval of ``statistic(sample)`` at *confidence*."""
+) -> BootstrapInterval:
+    """Percentile bootstrap interval of ``statistic(sample)`` at *confidence*, dropping non-finite draws."""
     if not 0.0 < confidence < 1.0:
         refuse(f'a confidence level lies strictly between 0 and 1, got {confidence}')
+    if n_resamples < 1:
+        refuse(f'a bootstrap needs at least 1 resample, got {n_resamples}')
     sample = np.asarray(sample)
-    draws = np.array([statistic(sample[rng.integers(0, len(sample), len(sample))]) for _ in range(n_resamples)])
+    draws = np.array(
+        [statistic(sample[rng.integers(0, len(sample), len(sample))]) for _ in range(n_resamples)],
+        dtype=float,
+    )
+    finite = draws[np.isfinite(draws)]
+    if finite.size == 0:
+        return BootstrapInterval(float('nan'), float('nan'), 0, n_resamples)
     tails = 100.0 * np.array([(1.0 - confidence) / 2.0, (1.0 + confidence) / 2.0])
-    low, high = np.percentile(draws, tails)
-    return float(low), float(high)
+    low, high = np.percentile(finite, tails)
+    return BootstrapInterval(float(low), float(high), int(finite.size), n_resamples)
 
 
 def _pair_signs(first: object, second: object, what: str) -> tuple[np.ndarray, np.ndarray]:

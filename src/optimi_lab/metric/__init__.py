@@ -19,6 +19,7 @@ from optimi_lab.metric.indicators import (
     within_budget,
 )
 from optimi_lab.metric.statistics import (
+    BootstrapInterval,
     RankTest,
     bootstrap_interval,
     cluster_bootstrap,
@@ -34,6 +35,7 @@ from optimi_lab.metric.statistics import (
 
 __all__ = [
     'FRONT_REFERENCES',
+    'BootstrapInterval',
     'RankTest',
     'attained',
     'bootstrap_interval',

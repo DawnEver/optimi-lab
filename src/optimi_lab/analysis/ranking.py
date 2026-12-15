@@ -45,11 +45,18 @@ CORRELATIONS: Final = tuple(_COEFFICIENTS)
 
 @dataclass(frozen=True, slots=True)
 class SensitivityMeasure:
-    """One measure per variable: its ``(k,)`` estimate and ``(k, 2)`` interval, or ``None`` when it has none."""
+    """One measure per variable: its ``(k,)`` estimate, ``(k, 2)`` interval, and bootstrap draw counts.
+
+    When a bootstrap interval drops non-finite resamples (such as a resample that collapsed to a
+    constant), ``finite_draws`` holds the ``(k,)`` count of finite draws per variable out of
+    ``n_resamples``.
+    """
 
     name: str
     estimate: np.ndarray
     interval: np.ndarray | None = None
+    finite_draws: np.ndarray | None = None
+    n_resamples: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +149,14 @@ def rank_morris(effects: MorrisEffects, *, trajectories: int) -> SensitivityRank
     )
 
 
+def _resample_coefficient(coefficient: Callable[[np.ndarray, np.ndarray], float], drawn: np.ndarray) -> float:
+    """Evaluate *coefficient* on a bootstrap resample, returning ``nan`` when either column collapsed constant."""
+    x, y = drawn[:, 0], drawn[:, 1]
+    if x.min() == x.max() or y.min() == y.max():
+        return float('nan')
+    return coefficient(x, y)
+
+
 def rank_by_correlation(
     inputs: np.ndarray,
     output: np.ndarray,
@@ -154,7 +169,10 @@ def rank_by_correlation(
 ) -> SensitivityRanking:
     """Every :data:`CORRELATIONS` coefficient of each column of *inputs* against *output*, ranked by ``|by|``.
 
-    Column ``j``'s interval resamples the ``(x_j, y)`` pairs with ``default_rng(seed + j)``.
+    Column ``j``'s interval resamples the ``(x_j, y)`` pairs with ``default_rng(seed + j)``. A constant
+    input column or output is still refused by the point estimator; a bootstrap resample that happens to
+    collapse to a constant is treated as ``nan``, dropped from the percentile interval, and counted in
+    :attr:`SensitivityMeasure.finite_draws` out of :attr:`SensitivityMeasure.n_resamples`.
     """
     inputs, output = np.asarray(inputs, dtype=float), np.asarray(output, dtype=float)
     if inputs.ndim != 2 or output.shape != (inputs.shape[0],) or len(names) != inputs.shape[1]:
@@ -166,20 +184,28 @@ def rank_by_correlation(
         refuse(f'a correlation is one of {list(CORRELATIONS)}, got {by!r}')
     measures = []
     for name, coefficient in _COEFFICIENTS.items():
-        estimates, intervals = [], []
+        estimates, intervals, finite_counts = [], [], []
         for column in range(inputs.shape[1]):
             pair = np.column_stack([inputs[:, column], output])
             estimates.append(coefficient(pair[:, 0], pair[:, 1]))
-            intervals.append(
-                bootstrap_interval(
-                    pair,
-                    lambda drawn, coefficient=coefficient: coefficient(drawn[:, 0], drawn[:, 1]),
-                    confidence=confidence,
-                    n_resamples=n_bootstrap,
-                    rng=np.random.default_rng(seed + column),
-                )
+            drawn_interval = bootstrap_interval(
+                pair,
+                lambda drawn, coefficient=coefficient: _resample_coefficient(coefficient, drawn),
+                confidence=confidence,
+                n_resamples=n_bootstrap,
+                rng=np.random.default_rng(seed + column),
             )
-        measures.append(SensitivityMeasure(name, np.array(estimates), np.array(intervals)))
+            intervals.append((drawn_interval.low, drawn_interval.high))
+            finite_counts.append(drawn_interval.finite_draws)
+        measures.append(
+            SensitivityMeasure(
+                name,
+                np.array(estimates),
+                np.array(intervals),
+                np.array(finite_counts, dtype=int),
+                n_bootstrap,
+            )
+        )
     return SensitivityRanking(
         'correlation', tuple(names), tuple(measures), by, inputs.shape[0], confidence, correlational=True
     )
