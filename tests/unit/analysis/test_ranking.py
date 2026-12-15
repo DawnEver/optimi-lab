@@ -85,3 +85,28 @@ def test_strangers_are_refused():
         rank_by_correlation(np.ones((4, 1)), np.arange(4.0), ('p',), by='nope', seed=0)
     with pytest.raises(Refusal, match='pairs'):
         rank_by_correlation(np.ones((4, 2)), np.arange(4.0), ('p',), seed=0)
+
+
+@pytest.mark.parametrize('n', [2, 4])
+def test_correlation_drops_and_counts_constant_resamples_for_small_samples(n: int):
+    # PLANTED: n=2 (50% constant resamples) and n=4 (~99.96% chance of >=1 constant draw in 500) must not raise.
+    x = np.arange(1, n + 1, dtype=float).reshape(-1, 1)
+    y = 2.0 * x[:, 0] + 1.0
+    ranking = rank_by_correlation(x, y, ('x1',), by='kendall', n_bootstrap=500, seed=0)
+    counts = []
+    for name in CORRELATIONS:
+        measure = ranking.measure(name)
+        assert measure.estimate[0] == pytest.approx(1.0)
+        assert measure.interval is not None and np.all(np.isfinite(measure.interval))
+        assert measure.finite_draws is not None and measure.n_resamples == 500
+        assert 0 < int(measure.finite_draws[0]) < 500
+        counts.append(int(measure.finite_draws[0]))
+    assert len(set(counts)) == 1
+
+
+def test_correlation_still_refuses_a_constant_input_by_name():
+    # PLANTED: a constant input column or constant output is a data error and keeps its named Refusal.
+    with pytest.raises(Refusal, match='tau-b is undefined when a sample is constant'):
+        rank_by_correlation(np.ones((4, 1)), np.arange(4.0), ('c',), by='kendall', seed=0)
+    with pytest.raises(Refusal, match='tau-b is undefined when a sample is constant'):
+        rank_by_correlation(np.arange(4.0).reshape(-1, 1), np.ones(4), ('x',), by='kendall', seed=0)
