@@ -65,8 +65,9 @@ def _pages() -> list[Path]:
 #: reader can refuse it.
 PINNED: Final[dict[str, int]] = {
     # The repo's header, the rendered family section, then the invariants (33 lines) and the workflow (22) that
-    # were `.claude/rules/` pages until 2026-11-26. 155 lines, the family section's 82 spent in dev_lab, not here.
-    'AGENTS.md': 155,
+    # were `.claude/rules/` pages until 2026-11-26. 150 lines (down from 155 with the 2026-12-19 relock's family
+    # section), that section spent in dev_lab, not here.
+    'AGENTS.md': 150,
 }
 
 #: THE TOTAL BUDGET, and it is pinned AT the measurement with ZERO headroom -- 155, re-measured 2026-11-26 when the
@@ -77,7 +78,7 @@ PINNED: Final[dict[str, int]] = {
 #: is paid for out of an existing one. The two arms are then never in tension, because the per-page
 #: ratchet already drives a pin DOWN in the edit that shrinks its page, so the sum tracks the pins
 #: exactly and the ceiling binds at precisely one moment: when somebody wants a line back.
-CEILING: Final = 155
+CEILING: Final = 150
 
 #: A floor on the scan: an empty page set is indistinguishable from a compressed one. Pinned AT the measured 1,
 #: down from 2 on 2026-11-26 in the edit that deleted the two `.claude/rules/` pages it counted.

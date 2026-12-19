@@ -109,8 +109,8 @@ _SHIPPED: Final = frozenset({
     'BARE-PYTHON',
     'BARE-TEST-INVOCATION',
     'BOXED-CARGO',  # gained 2026-12-07 with the dev-lab 7720c7d2 relock
-    'COMMIT-HOOKS-RUN',  # gained 2026-11-13 with dev-lab 61560e40
     'CI-CRON-NEEDS-CONSENT',  # gained 2026-11-18 with dev-lab 551ca2cc
+    'COMMIT-HOOKS-RUN',  # gained 2026-11-13 with dev-lab 61560e40
     'CONSENT-CODE-FROM-THE-USER',
     'ENVIRONMENT-THROUGH-DEP',  # gained 2026-11-26 with dev-lab 9d847c66: an environment moves only through the dep door
     'FAMILY-REPO-IS-CHECKED-OUT',  # gained 2026-11-21 with dev-lab 2adcab2c
@@ -121,28 +121,30 @@ _SHIPPED: Final = frozenset({
     'GIT-RESET',
     'GIT-STAGE-EVERYTHING',
     'GIT-STASH',
-    'HOOKS-ARE-WIRED',
     'HEAVY-IS-THE-MAIN-SESSIONS',  # gained 2026-11-18 with dev-lab 551ca2cc: a subagent runs no heavy or full selection
+    'HOOKS-ARE-WIRED',
     'HPC-THROUGH-THE-DOOR',  # gained 2026-11-07 with dev-lab 8c4ab734
     'LEDGER-WRITES-THROUGH-ITS-DOOR',  # gained 2026-11-26 with dev-lab 3d36d433
     'MACHINE-FILE-IS-RENDERED',  # gained 2026-11-21 with dev-lab 2adcab2c
+    'MAIN-CHECKOUT-STAYS-ON-INTEGRATION',  # gained 2026-12-19 with the dev-lab e3ff99b0 relock
     'MAIN-ONLY-DOOR',  # gained 2026-11-22 with dev-lab 6f785fe7: split out of SUBAGENT-NO-PUSH, subagent-scoped
     'NO-BACKUP-COPIES',  # gained 2026-11-26 with dev-lab 3d36d433
     'OUTPUT-HOLDS-NO-CODE',  # gained 2026-11-22 with dev-lab e8646709
     'PUSH-FORCE',
     'PUSH-NO-VERIFY',
     'PUSH-REMOTE-DELETE',
+    'RECORDS-NEVER-LAND-IN-SCRATCH',  # gained 2026-12-07 with the dev-lab 7720c7d2 relock
     'RECURSIVE-DELETE',
     'RECURSIVE-GREP',
-    'RECORDS-NEVER-LAND-IN-SCRATCH',  # gained 2026-12-07 with the dev-lab 7720c7d2 relock
     'REMOTE-WRITE-THROUGH-A-DOOR',
-    'STATUS-VIA-DOORS',  # replaced REVIEW-STATUS-VIA-DOORS (dev-lab A3 relock): review, hold and security posts
     'REPORTS-LIVE-IN-MEMORY',
+    'SESSION-WORKTREE-CAP',  # gained 2026-12-19 with the dev-lab e3ff99b0 relock
+    'SLEEP-POLL',
+    'STATUS-VIA-DOORS',  # replaced REVIEW-STATUS-VIA-DOORS (dev-lab A3 relock): review, hold and security posts
     'SUBAGENT-NO-PUSH',
     'TASK-AUTHORITY-FROM-THE-HARNESS',  # gained 2026-12-07 with the dev-lab 7720c7d2 relock
     'TRACKED-CITES-NO-EPHEMERAL',  # gained 2026-11-18 with dev-lab 551ca2cc
     'TREE-HAS-A-LIVE-RUN',
-    'SLEEP-POLL',
     'USER-FROZEN-FILES',  # gained 2026-11-26 with dev-lab 3d36d433
     'WORKTREE-BASE-IS-EXPLICIT',
     'WORKTREE-NAMES-ITS-TASK',  # gained 2026-11-22 with dev-lab 6f785fe7
@@ -187,13 +189,6 @@ def test_every_rule_is_accounted_for_and_every_remedy_exists() -> None:
     agentguard.assert_every_rule_is_accounted_for(root=_ROOT, adoption=ADOPTION)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        'upstream text: dev-lab 7720c7d2 ships CI-CRON-NEEDS-CONSENT (336 chars) and USER-FROZEN-FILES (670 chars) '
-        'with a second line over the 320-char budget; no remedy of this repo is involved, so it closes in dev-lab'
-    ),
-)
 def test_every_refusal_fits_the_progressive_budget() -> None:
     """INJECTED-TEXT-IS-PROGRESSIVE: each refusal, with this repo's own doors, is <=3 lines ending in a link."""
     injectedtext.assert_refusals_fit(DENY_RULES, ADOPTION.remedies)
