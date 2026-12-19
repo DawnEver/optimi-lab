@@ -83,6 +83,6 @@ def admm(
         if primal <= primal_bar and dual <= dual_bar:
             halt, iteration = Halt.CONVERGED, k
             break
-    value = float(objective(z)) if objective is not None else np.nan
+    value = float(objective(z)) if objective is not None else None
     reason = '' if halt is Halt.CONVERGED else f'the residuals did not settle within {max_iterations} iterations'
-    return StructuredSolution(halt, z, value, iteration, bound=np.nan, reason=reason, evidence=(f'admm:rho:{rho:g}',))
+    return StructuredSolution(halt, z, value, iteration, reason=reason, evidence=(f'admm:rho:{rho:g}',))

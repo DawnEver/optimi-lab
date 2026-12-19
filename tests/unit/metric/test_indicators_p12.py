@@ -106,10 +106,40 @@ def test_the_signed_rank_p_value_matches_the_reference():
 
 def test_a_percentile_bootstrap_interval_brackets_the_sample_mean_at_the_normal_width():
     sample = np.random.default_rng(7).normal(10.0, 1.0, 200)
-    low, high = bootstrap_interval(sample, np.mean, confidence=0.95, n_resamples=2000, rng=np.random.default_rng(8))
-    assert low < sample.mean() < high and high - low == pytest.approx(2 * 1.96 / np.sqrt(200), rel=0.2, abs=0.0)
+    interval = bootstrap_interval(sample, np.mean, confidence=0.95, n_resamples=2000, rng=np.random.default_rng(8))
+    assert interval.low < sample.mean() < interval.high
+    assert interval.high - interval.low == pytest.approx(2 * 1.96 / np.sqrt(200), rel=0.2, abs=0.0)
+    assert (interval.finite_draws, interval.n_resamples) == (2000, 2000)
+
+
+def test_bootstrap_interval_drops_and_counts_non_finite_draws():
+    sample = np.array([0.0, 1.0])
+    interval = bootstrap_interval(
+        sample,
+        lambda drawn: float('nan') if drawn.min() == drawn.max() else float(np.mean(drawn)),
+        confidence=0.95,
+        n_resamples=200,
+        rng=np.random.default_rng(11),
+    )
+    assert 0 < interval.finite_draws < 200
+    assert interval.n_resamples == 200
+    assert (interval.low, interval.high) == (pytest.approx(0.5), pytest.approx(0.5))
+
+
+def test_bootstrap_interval_reports_zero_finite_draws_when_all_resamples_are_non_finite():
+    interval = bootstrap_interval(
+        np.array([1.0, 2.0]),
+        lambda _drawn: float('nan'),
+        confidence=0.95,
+        n_resamples=20,
+        rng=np.random.default_rng(0),
+    )
+    assert np.isnan(interval.low) and np.isnan(interval.high)
+    assert (interval.finite_draws, interval.n_resamples) == (0, 20)
 
 
 def test_a_confidence_outside_the_open_unit_interval_is_refused():
     with pytest.raises(Refusal, match='confidence'):
         bootstrap_interval(np.ones(3), np.mean, confidence=1.0, n_resamples=10, rng=np.random.default_rng(0))
+    with pytest.raises(Refusal, match='at least 1 resample'):
+        bootstrap_interval(np.ones(3), np.mean, confidence=0.95, n_resamples=0, rng=np.random.default_rng(0))

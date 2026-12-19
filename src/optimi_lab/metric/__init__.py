@@ -13,12 +13,13 @@ from optimi_lab.metric.indicators import (
     hypervolume_mc,
     igd,
     igd_plus,
-    pinned_normalization,
+    pinned_frames,
     spacing,
     spread,
     within_budget,
 )
 from optimi_lab.metric.statistics import (
+    BootstrapInterval,
     RankTest,
     bootstrap_interval,
     cluster_bootstrap,
@@ -34,6 +35,7 @@ from optimi_lab.metric.statistics import (
 
 __all__ = [
     'FRONT_REFERENCES',
+    'BootstrapInterval',
     'RankTest',
     'attained',
     'bootstrap_interval',
@@ -51,7 +53,7 @@ __all__ = [
     'kendall_tau_a',
     'kendall_tau_b',
     'pearson',
-    'pinned_normalization',
+    'pinned_frames',
     'rank',
     'rank_sum_test',
     'signed_rank_test',

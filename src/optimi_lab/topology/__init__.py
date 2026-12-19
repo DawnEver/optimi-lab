@@ -5,6 +5,7 @@ density chain (:mod:`~optimi_lab.topology.density`) and the driver; a provider s
 their sensitivities to the physical density.
 """
 
+from optimi_lab.topology.checkpoint import Iteration
 from optimi_lab.topology.connectivity import P_NORM, PENALTY, S_MIN, SelfWeightSupport, VirtualTemperature
 from optimi_lab.topology.density import (
     BUILT_READ,
@@ -13,16 +14,18 @@ from optimi_lab.topology.density import (
     DensityFilter,
     DesignChain,
     HelmholtzFilter,
+    LengthScale,
     Threshold,
     built,
     grayness,
+    length_scale,
+    minimum_size_per_radius,
     project,
 )
 from optimi_lab.topology.domain import DesignDomain, Neighborhood
 from optimi_lab.topology.driver import (
     DEFAULT_CONTINUATION,
     Continuation,
-    Iteration,
     Optimizer,
     TopologyFailure,
     TopologyResult,
@@ -49,6 +52,7 @@ __all__ = [
     'HelmholtzFilter',
     'Interpolation',
     'Iteration',
+    'LengthScale',
     'Neighborhood',
     'Optimizer',
     'PhysicsProvider',
@@ -70,7 +74,9 @@ __all__ = [
     'grayness',
     'interpolate',
     'ks',
+    'length_scale',
     'member_widths',
+    'minimum_size_per_radius',
     'p_norm',
     'project',
     'topology_optimize',

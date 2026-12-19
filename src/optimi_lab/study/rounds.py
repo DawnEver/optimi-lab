@@ -127,7 +127,8 @@ def searched_study(
         rounds.append(done)
         if feedback.on_round is not None:
             feedback.on_round(done)
-        assert steering is not None, 'each nonempty surrogate round attempts at least one candidate batch'
+        if steering is None:
+            refuse('each nonempty surrogate round attempts at least one candidate batch; this round attempted none')
         if steering.refusal is not None or not (steering.added or steering.solved):
             break
         if index < feedback.rounds:

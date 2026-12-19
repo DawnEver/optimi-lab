@@ -57,11 +57,11 @@ def qp(problem: LinearProgram, h, *, tolerance: float = 1e-10) -> StructuredSolu
     return StructuredSolution(
         halt,
         x,
-        value if found.feasible else np.nan,
+        value if found.feasible else None,
         found.iterations,
         duals_ub,
         duals_eq,
-        bound=value if found.feasible else np.nan,
+        bound=value if found.feasible else None,
         reason=reason,
         evidence=(route,),
     )

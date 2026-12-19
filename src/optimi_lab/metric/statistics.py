@@ -26,6 +26,7 @@ from scipy.special import ndtr
 from optimi_lab.core import refuse
 
 __all__ = [
+    'BootstrapInterval',
     'RankTest',
     'bootstrap_interval',
     'cluster_bootstrap',
@@ -38,6 +39,21 @@ __all__ = [
     'spearman',
     'wilson',
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class BootstrapInterval:
+    """Percentile bootstrap interval ``(low, high)`` and how many of ``n_resamples`` draws were finite.
+
+    Non-finite draws (such as a correlation whose resample collapsed to a constant) are dropped rather
+    than propagating silently to ``nan``; ``finite_draws`` records the draw count the percentiles rest
+    on. When no draw is finite, ``low`` and ``high`` are ``nan`` with ``finite_draws == 0``.
+    """
+
+    low: float
+    high: float
+    finite_draws: int
+    n_resamples: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,24 +144,34 @@ def bootstrap_interval(
     confidence: float,
     n_resamples: int,
     rng: np.random.Generator,
-) -> tuple[float, float]:
-    """The percentile bootstrap interval of ``statistic(sample)`` at *confidence*."""
+) -> BootstrapInterval:
+    """Percentile bootstrap interval of ``statistic(sample)`` at *confidence*, dropping non-finite draws."""
     if not 0.0 < confidence < 1.0:
         refuse(f'a confidence level lies strictly between 0 and 1, got {confidence}')
+    if n_resamples < 1:
+        refuse(f'a bootstrap needs at least 1 resample, got {n_resamples}')
     sample = np.asarray(sample)
-    draws = np.array([statistic(sample[rng.integers(0, len(sample), len(sample))]) for _ in range(n_resamples)])
+    draws = np.array(
+        [statistic(sample[rng.integers(0, len(sample), len(sample))]) for _ in range(n_resamples)],
+        dtype=float,
+    )
+    finite = draws[np.isfinite(draws)]
+    if finite.size == 0:
+        return BootstrapInterval(float('nan'), float('nan'), 0, n_resamples)
     tails = 100.0 * np.array([(1.0 - confidence) / 2.0, (1.0 + confidence) / 2.0])
-    low, high = np.percentile(draws, tails)
-    return float(low), float(high)
+    low, high = np.percentile(finite, tails)
+    return BootstrapInterval(float(low), float(high), int(finite.size), n_resamples)
 
 
-def _pair_signs(first: object, second: object, what: str) -> tuple[np.ndarray, np.ndarray] | None:
-    """Per pair ``i < j``, the signs of each sample's difference; None when shorter than two or holding a NaN."""
+def _pair_signs(first: object, second: object, what: str) -> tuple[np.ndarray, np.ndarray]:
+    """Per pair ``i < j``, the signs of each sample's difference; refused when shorter than two or holding a NaN."""
     a, b = np.asarray(first, dtype=float).ravel(), np.asarray(second, dtype=float).ravel()
     if a.size != b.size:
         refuse(f'{what} pairs two samples of one length, got {a.size} and {b.size}')
-    if a.size < 2 or np.isnan(a).any() or np.isnan(b).any():
-        return None
+    if a.size < 2:
+        refuse(f'{what} needs at least 2 pairs, got {a.size}')
+    if np.isnan(a).any() or np.isnan(b).any():
+        refuse(f'{what} is undefined on a sample holding a NaN; drop the failed pairs first')
     i, j = np.triu_indices(a.size, 1)
     return np.sign(a[i] - a[j]), np.sign(b[i] - b[j])
 
@@ -153,34 +179,30 @@ def _pair_signs(first: object, second: object, what: str) -> tuple[np.ndarray, n
 def kendall_tau_a(first: object, second: object) -> float:
     """Kendall's tau-a of two paired samples: ``(C - D) / (n (n - 1) / 2)``; a tied pair counts as neither.
 
-    NaN when shorter than two or holding a NaN.
+    Refused when shorter than two or holding a NaN.
     """
-    signs = _pair_signs(first, second, 'tau-a')
-    if signs is None:
-        return float('nan')
-    da, db = signs
+    da, db = _pair_signs(first, second, 'tau-a')
     return float(np.sum(da * db) / da.size)
 
 
 def kendall_tau_b(first: object, second: object) -> float:
     """Kendall's tau-b of two paired samples: ``(C - D) / sqrt(untied_1 * untied_2)`` over all pairs.
 
-    NaN when either sample is constant, shorter than two, or holds a NaN (scipy's ``propagate``).
+    Refused when either sample is constant, shorter than two, or holds a NaN.
     """
-    signs = _pair_signs(first, second, 'tau-b')
-    if signs is None:
-        return float('nan')
-    da, db = signs
+    da, db = _pair_signs(first, second, 'tau-b')
     untied = float(np.count_nonzero(da)) * float(np.count_nonzero(db))
-    return float(np.sum(da * db) / np.sqrt(untied)) if untied > 0 else float('nan')
+    if untied == 0:
+        refuse('tau-b is undefined when a sample is constant: it needs at least 2 distinct values in each')
+    return float(np.sum(da * db) / np.sqrt(untied))
 
 
 def wilson(hits: int, n: int, z: float = 1.959964) -> tuple[float, float, float]:
-    """``(p, low, high)``: the share *hits* / *n* and its Wilson score interval; ``(nan, 0, 1)`` for ``n = 0``."""
+    """``(p, low, high)``: the share *hits* / *n* and its Wilson score interval; refused for ``n = 0``."""
     if n < 0 or not 0 <= hits <= max(n, 0):
         refuse(f'a binomial share needs 0 <= hits <= n, got {hits} of {n}')
     if n == 0:
-        return float('nan'), 0.0, 1.0
+        refuse('a binomial share needs at least 1 trial, got 0')
     p = hits / n
     center = (p + z * z / (2 * n)) / (1 + z * z / n)
     half = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
@@ -194,12 +216,14 @@ def cluster_bootstrap(
 
     ``statistic`` takes the INDICES of the chosen clusters (``arange(n)`` for the point estimate). Each
     draw is ``rng.integers(0, n, n)`` from ``default_rng(seed)``; non-finite draws are dropped, and when
-    none remain the interval is NaN.
+    none remain the interval is refused.
     """
+    if n < 1:
+        refuse(f'a cluster bootstrap needs at least 1 cluster, got {n}')
     rng = np.random.default_rng(seed)
     point = statistic(np.arange(n))
     values = [statistic(rng.integers(0, n, n)) for _ in range(draws)]
     values = [v for v in values if np.isfinite(v)]
     if not values:
-        return point, float('nan'), float('nan')
+        refuse(f'no finite draw among {draws}: the statistic is undefined on every resample, so it has no interval')
     return point, float(np.quantile(values, 0.025)), float(np.quantile(values, 0.975))

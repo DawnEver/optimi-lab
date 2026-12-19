@@ -414,6 +414,18 @@ _MECHANISMS: Final[dict[str, tuple[str, ...]]] = {
         ),
         (_PYPROJECT, _HOOKS, _ADMISSION),
     ),
+    # ADOPTED 2026-12-07 with the dev-lab 7720c7d2 relock, each through a mechanism already live in this tree:
+    # RECORDS-NEVER-LAND-IN-SCRATCH is a deny row the re-rendered `scripts/deny_rules.py` ships and `_GUARD` pins
+    # by name; HOOKS-LIVE-OR-LOUD is the rendered deny engine and launcher saying so themselves when they are what
+    # still runs, behind the tracked `.claude/settings.json`; NEVER-STOP is the Stop row (`taskbacklog stop`) the
+    # hook dispatcher wired there runs; PUSH-WAITS-FOR-ITS-LAND is the base pre-push `land-wait` row this
+    # pyproject's hooks table installs; STACKED-ON-DECLARED is `forge pr create`'s admission (`pradmit`), as for
+    # NO-STACKED-PRS.
+    'RECORDS-NEVER-LAND-IN-SCRATCH': (_GUARD, _GUARD_RULES),
+    'HOOKS-LIVE-OR-LOUD': ('.claude/hooks/deny-commands.cjs', '.claude/hooks/py.cjs', '.claude/settings.json'),
+    'NEVER-STOP': (_GUARD, '.claude/settings.json'),
+    'PUSH-WAITS-FOR-ITS-LAND': (_PYPROJECT, _HOOKS),
+    'STACKED-ON-DECLARED': (_PYPROJECT, _ADMISSION),
     'MERGE-OR-DELETE': (_PYPROJECT, _ORIGIN),
 }
 
@@ -489,6 +501,15 @@ _ABSENT: Final = frozenset({
     # The `codeplace` write hook that refuses an unreferenced namesake module is not wired in this repo's
     # `.claude/settings.json`; it closes when the guard install wires it.
     'PRIOR-ART-FIRST',
+    # ADMITTED 2026-12-07 with the dev-lab 7720c7d2 relock, each with no subject in this tree: this repo holds no
+    # TASK.md and no locked document whose row owners could name a module (ASSIGN-BY-MODULE), and the task queue
+    # and the rulings journal are the integrator's machine ledger, not a file here (WORK-FROM-THE-QUEUE,
+    # CHECK-RULINGS-BEFORE-ASKING); no `[tool.dev_lab.freeze]` is declared, so the frozen-files row the hooks
+    # install judges nothing here (PROPOSED-BEFORE-COMMIT) until a frozen path is.
+    'ASSIGN-BY-MODULE',
+    'WORK-FROM-THE-QUEUE',
+    'CHECK-RULINGS-BEFORE-ASKING',
+    'PROPOSED-BEFORE-COMMIT',
 })
 
 #: The ceiling on the gap, MEASURED the day this file was written. It may only go DOWN FOR A RULE
@@ -563,7 +584,10 @@ _ABSENT: Final = frozenset({
 #: with their reasons rather than left in neither set.
 #: The Python 3.14 relock adds two rules with no local subject (poller, synced folder);
 #: the live environment-read check and the config-key scan close two former gaps.
-_ABSENT_CEILING: Final = 19
+#: AND 19 -> 23 on 2026-12-07, A RISE for four rules this repo had never carried: the dev-lab 7720c7d2 relock
+#: brought nine. Five were adopted with mechanisms already live here; the four task-ledger and freeze rules above
+#: have no subject in this tree and are admitted with their reasons rather than left in neither set.
+_ABSENT_CEILING: Final = 23
 
 
 def _adoption() -> Adoption:

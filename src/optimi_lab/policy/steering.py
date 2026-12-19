@@ -19,6 +19,7 @@ from typing import Final
 import numpy as np
 from lab_commons.outcomes import Status
 
+from optimi_lab.core.errors import refuse
 from optimi_lab.oracle import Result
 from optimi_lab.policy.proposals import Selection, proposal_accuracy, surrogate_selection
 from optimi_lab.policy.routing import natural
@@ -49,7 +50,7 @@ class Steering:
                 f'a steering record says either WHY the model was not consulted or WHICH member passed the gate, '
                 f'never both and never neither -- this one carries refusal={self.refusal!r} and best={self.best!r}'
             )
-            raise ValueError(msg)
+            refuse(msg)
 
 
 @dataclass(frozen=True)
@@ -112,7 +113,10 @@ def steer_round(
     if refusal is not None:
         return Steering(best=None, refusal=refusal)
     best = best_model(fit.models)
-    assert best is not None, 'a passed steering gate must name the model whose measured score passed'
+    if best is None:
+        refuse(
+            'a passed steering gate must name the model whose measured score passed; steering_refusal let none through'
+        )
     selection = surrogate_selection(fit, best[2], candidates=candidates, seed=seed)
     evaluated = evaluate(np.asarray(selection.points, dtype=float).reshape(len(selection.points), -1))
     points = {natural(fit.problem, r.action) for r in known}

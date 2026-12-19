@@ -85,11 +85,16 @@ class Solution:
     x: np.ndarray
     point: Linearization | None
     iterations: int
-    residual: float
+    #: The KKT residual at *point*, or ``None`` when no point was evaluated -- never NaN.
+    residual: float | None
     front: tuple[Linearization, ...] = field(default=())
     reason: str = ''
     #: Named choices that shaped the answer, e.g. ``'hvp:finite_difference'`` -- never silent.
     evidence: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.residual is not None and math.isnan(self.residual):
+            refuse('a Solution residual is a number or None, never NaN: a halt with no evaluated point carries None')
 
 
 def trial(evaluate: Evaluate, x: np.ndarray) -> Linearization | None:

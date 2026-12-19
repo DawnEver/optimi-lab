@@ -169,6 +169,11 @@ def test_nehvi_over_identical_draws_is_the_plain_improvement_with_no_error():
     assert estimate.std_error == 0.0 and estimate.n == 8
 
 
+def test_nehvi_refuses_a_single_draw_naming_the_minimum():
+    with pytest.raises(Refusal, match='at least 2 joint draws'):
+        noisy_expected_hypervolume_improvement(FRONT2[None], [[0.3, 0.3]], np.ones(2))
+
+
 def test_parego_scores_are_knowles_augmented_tchebycheff_free_of_the_objective_units():
     rng = np.random.default_rng(2)
     values, weights = rng.random((30, 2)), np.array([0.0, 1.0])

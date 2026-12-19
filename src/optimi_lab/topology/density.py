@@ -23,6 +23,7 @@ nominal design a minimum solid and void feature set by the radius and the thresh
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -40,9 +41,12 @@ __all__ = [
     'DensityFilter',
     'DesignChain',
     'HelmholtzFilter',
+    'LengthScale',
     'Threshold',
     'built',
     'grayness',
+    'length_scale',
+    'minimum_size_per_radius',
     'project',
 ]
 
@@ -50,7 +54,87 @@ __all__ = [
 ROBUST_ETAS = (0.7, 0.5, 0.3)
 #: The nominal threshold (the middle robust one): a cell whose physical density exceeds it is BUILT.
 NOMINAL_ETA = ROBUST_ETAS[len(ROBUST_ETAS) // 2]
+#: The ratio of the equivalent cone radius to the PDE filter's exponential length.
+_HELMHOLTZ_RADIUS_FACTOR = 2.0 * math.sqrt(3.0)
+#: A threshold any closer to nominal cannot serve as a distinct robust size control.
+_MIN_ROBUST_GAP = 0.05
+_LENGTH_SCALE_FILTERS = ('cone', 'helmholtz')
 _CHUNK = 2048
+
+
+def minimum_size_per_radius(eta: float, *, filter_kind: str = 'cone') -> float:
+    """The dimensionless nominal width of a straight bar just surviving erosion at *eta*.
+
+    For a cone, with its triangular kernel, the squared nominal half-width divided by
+    the squared radius is ``eta - 1/2`` (within the cone's closed-form regime). In the
+    Helmholtz case the exponential kernel instead gives ``cosh(half_width / r_h) = 1/[2(1-eta)]``.
+    A void gap obeys the same result on the complement, with erosion threshold ``1 - eta_dilated``.
+    """
+    if filter_kind not in _LENGTH_SCALE_FILTERS:
+        refuse(f'no length-scale mapping for filter {filter_kind!r}; choose one of {_LENGTH_SCALE_FILTERS}')
+    if filter_kind == 'cone':
+        if not NOMINAL_ETA < eta <= 0.75:
+            refuse(f'the cone length-scale mapping needs an erosion threshold in (0.5, 0.75], got {eta}')
+        return 2.0 * math.sqrt(eta - NOMINAL_ETA)
+    if not NOMINAL_ETA < eta < 1.0:
+        refuse(f'the Helmholtz length-scale mapping needs an erosion threshold in (0.5, 1), got {eta}')
+    return 2.0 * math.acosh(NOMINAL_ETA / (1.0 - eta)) / _HELMHOLTZ_RADIUS_FACTOR
+
+
+def _eta_for_size(size_per_radius: float, filter_kind: str) -> float:
+    """Invert the selected straight-bar relation on its erosion side."""
+    if filter_kind == 'cone':
+        return NOMINAL_ETA + (size_per_radius / 2.0) ** 2
+    return 1.0 - NOMINAL_ETA / math.cosh(size_per_radius * _HELMHOLTZ_RADIUS_FACTOR / 2.0)
+
+
+@dataclass(frozen=True, slots=True)
+class LengthScale:
+    """The declared sizes' radius and robust ``(eroded, nominal, dilated)`` projection thresholds."""
+
+    radius: float
+    etas: tuple[float, float, float]
+
+
+def length_scale(
+    *, min_solid: float | None = None, min_void: float | None = None, filter_kind: str = 'cone'
+) -> LengthScale | None:
+    """Map declared straight solid/void sizes to the filter radius in the same length unit.
+
+    The larger size fixes the radius at the library's default robust threshold; only the smaller
+    size moves its threshold toward nominal. A ratio too small for a distinct threshold is refused.
+    Both realizations must remain in the robust problem for this mapping to apply; it does not
+    measure the built design or replace any explicitly supplied radius or thresholds. Without a
+    size declaration it returns ``None``.
+    """
+    declared = {name: size for name, size in (('min_solid', min_solid), ('min_void', min_void)) if size is not None}
+    if not declared:
+        return None
+    for name, size in declared.items():
+        if not math.isfinite(size) or size <= 0.0:
+            refuse(f'{name} must be a finite positive length, got {size!r}')
+    eroded, nominal, dilated = ROBUST_ETAS
+    reference = minimum_size_per_radius(eroded, filter_kind=filter_kind)
+    largest = max(declared.values())
+    radius = largest / reference
+    if not math.isfinite(radius):
+        refuse('the derived filter radius is not finite; use a length unit that can represent it')
+    min_ratio = minimum_size_per_radius(nominal + _MIN_ROBUST_GAP, filter_kind=filter_kind) / reference
+    for name, size in declared.items():
+        ratio = size / largest
+        if ratio < min_ratio:
+            refuse(
+                f'{name}={size:g} needs a robust threshold within {_MIN_ROBUST_GAP:g} of nominal {nominal:g}; '
+                f'the smaller size must be at least {min_ratio:.4g} times the larger for {filter_kind}'
+            )
+        if size == largest:
+            continue
+        eta = _eta_for_size(reference * ratio, filter_kind)
+        if name == 'min_solid':
+            eroded = eta
+        else:
+            dilated = 1.0 - eta
+    return LengthScale(radius, (eroded, nominal, dilated))
 
 
 def _positive_radius(domain: DesignDomain, radius: float, unit: str) -> float:
@@ -99,7 +183,7 @@ class HelmholtzFilter:
         )
         self.domain = domain
         self.mass = domain.measures
-        self.operator = (sp.diags(self.mass) + (radius / (2.0 * np.sqrt(3.0))) ** 2 * laplacian).tocsc()
+        self.operator = (sp.diags(self.mass) + (radius / _HELMHOLTZ_RADIUS_FACTOR) ** 2 * laplacian).tocsc()
 
     def _solve(self, rhs: np.ndarray) -> np.ndarray:
         return np.asarray(solve_linear_system(self.operator, rhs), dtype=float).reshape(-1)

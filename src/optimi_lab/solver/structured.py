@@ -103,7 +103,7 @@ class StructuredSolver:
         if result.cell.status is not Status.OK:
             x = np.array([float(result.action.design[n]) for n in self._names])  # type: ignore[arg-type]
             reason = f'the coefficient read did not compute: {result.cell.status.name}'
-            self._solution, self._next = StructuredSolution(Halt.UNEVALUABLE, x, np.nan, 0, reason=reason), None
+            self._solution, self._next = StructuredSolution(Halt.UNEVALUABLE, x, None, 0, reason=reason), None
             return
         program, hessian = self._program(result)
         self._solution = STRUCTURED[self._method](program, hessian, **self._settings)

@@ -252,8 +252,9 @@ class EvaluationPolicy(_PolicyFields):
     ) -> None:
         fidelities = tuple(fidelities)
         if any(not isinstance(item, FidelityEvaluation) for item in fidelities):
-            msg = 'fidelities must be explicit FidelityEvaluation declarations'
-            raise TypeError(msg)
+            refuse(
+                f'fidelities must be explicit FidelityEvaluation declarations, got {fidelities!r}; wrap each level in one'
+            )
         if fidelities and primary_cost is None:
             refuse('primary_cost must declare the primary evaluator comparable cost alongside fidelities')
         if primary_cost is not None and (not fidelities or not isfinite(primary_cost) or primary_cost <= 0):

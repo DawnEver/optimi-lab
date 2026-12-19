@@ -12,6 +12,7 @@ from learn_lab.validation import cross_validate, score
 from scipy import stats
 from scipy.special import ndtr
 
+from optimi_lab.core import Refusal
 from optimi_lab.metric import igd_plus
 from optimi_lab.surrogate.bench import (
     DERIVED,
@@ -84,7 +85,8 @@ def test_plain_metrics_by_hand():
     truth, mean, sd = np.zeros((4, 1)), np.array([[0.5], [1.5], [-0.9], [3.0]]), np.ones((4, 1))
     assert interval_coverage(truth, mean, sd, 1.0) == 0.5
     assert balanced_accuracy([True, True, False, False], [True, False, False, False]) == 0.75
-    assert np.isnan(balanced_accuracy([True, True], [True, False]))
+    with pytest.raises(Refusal, match='both classes'):
+        balanced_accuracy([True, True], [True, False])
     assert brier([1, 0], [0.5, 0.5]) == 0.25
     assert naive_select_score({'a': np.zeros(2), 'b': np.ones(2)}, np.ones(2), lambda t, m: -np.abs(t - m).sum()) == 0
 
@@ -97,6 +99,12 @@ def test_front_recovery_by_hand():
     out = front_recovery(truth, ok, predicted, np.array([True, True, True, True]), np.ones(2))
     assert out['precision'] == 0.5 and out['recall'] == 0.5
     assert out['igd_plus'] == pytest.approx(0.5)  # (|(1,0)-(0,1)|+ = 1, then 0) / 2 over the true front
+
+
+def test_front_recovery_refuses_a_case_with_no_truly_feasible_point():
+    truth = np.array([[0.0, 1.0], [1.0, 0.0]])
+    with pytest.raises(Refusal, match='at least 1 truly feasible'):
+        front_recovery(truth, np.zeros(2, dtype=bool), truth, np.ones(2, dtype=bool), np.ones(2))
 
 
 def _data(n=30, seed=0):

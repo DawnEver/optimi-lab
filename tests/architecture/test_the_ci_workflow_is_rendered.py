@@ -15,6 +15,8 @@ def test_the_repo_runs_the_family_pr_lifecycle() -> None:
         'ci.yml',
         'continue.yml',
         'merge-tick.yml',
+        # relock.yml: the forge's relock job, seeded by dev-lab with the relock-seeds-the-ci-job merge.
+        'relock.yml',
     }
 
 

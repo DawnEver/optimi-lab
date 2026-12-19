@@ -144,8 +144,10 @@ def fixed_design(space: Space, design: FixedDesign | SampleDesign) -> FixedDesig
             refuse('a fixed point belongs to a different design space')
         return design
     if not isinstance(design, SampleDesign):
-        msg = 'a study accepts independent fixed points or a sampling operator, not a stateful march'
-        raise TypeError(msg)
+        refuse(
+            f'a study accepts independent fixed points or a sampling operator, not a stateful march, got {design!r}; '
+            'pass a FixedDesign or SampleDesign, or run the march through its solver'
+        )
     matrix = space.natural_sample(design.spec)
     shape: tuple[int, ...] = ()
     if design.spec.kind is SampleKind.GRID and design.spec.anchor is None:
@@ -285,8 +287,10 @@ def _study(request: Request, record: Record) -> StudyOutcome:
     feedback = request.design if isinstance(request.design, FeedbackDesign) else None
     initial = request.design.initial if feedback is not None else request.design
     if not isinstance(initial, (FixedDesign, SampleDesign)):
-        msg = 'an independent-point study needs a fixed/sample design; a stateful march belongs to its solver'
-        raise TypeError(msg)
+        refuse(
+            f'an independent-point study needs a fixed/sample design, got {initial!r}; '
+            'a stateful march belongs to its solver'
+        )
     design = fixed_design(request.space, initial)
     _file_strategy(record, kind, slot)
     designs: list[FixedDesign] = []

@@ -259,8 +259,10 @@ def noisy_expected_hypervolume_improvement(baseline: object, candidate: object, 
     candidate = np.asarray(candidate, dtype=float).reshape(-1, reference.size)
     if baseline.ndim != 3 or baseline.shape[0] != len(candidate) or baseline.shape[2] != reference.size:
         refuse(f'baseline draws are (s, n, {reference.size}) beside (s, {reference.size}) candidate draws')
+    if len(candidate) < 2:
+        refuse(f'NEHVI averages at least 2 joint draws to state its standard error, got {len(candidate)}')
     gains = np.array([hypervolume_improvement(c, b, reference)[0] for b, c in zip(baseline, candidate, strict=True)])
-    error = float(gains.std(ddof=1) / np.sqrt(len(gains))) if len(gains) > 1 else float('nan')
+    error = float(gains.std(ddof=1) / np.sqrt(len(gains)))
     return Estimate(float(gains.mean()), error, len(gains))
 
 

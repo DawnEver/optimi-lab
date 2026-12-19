@@ -199,3 +199,20 @@ def test_refusals_name_what_is_missing():
     two, two_oracle = _two_objectives()
     with pytest.raises(Refusal, match='scalarise'):
         bo(two, two_oracle.capability)
+
+
+def test_maximize_refuses_when_the_acquisition_fails_at_every_candidate():
+    def acquisition(points):
+        return np.full(len(points), np.nan)
+
+    with pytest.raises(Refusal, match='acquisition failed at every candidate'):
+        maximize(acquisition, 2, rng=np.random.default_rng(0), candidates=16, polish=2)
+
+
+def test_maximize_never_picks_a_failed_candidate():
+    def acquisition(points):
+        scores = -points[:, 0]
+        return np.where(points[:, 0] < 0.5, np.nan, scores)
+
+    found = maximize(acquisition, 2, rng=np.random.default_rng(0), candidates=16, polish=0)
+    assert found[0] >= 0.5

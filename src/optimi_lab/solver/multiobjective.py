@@ -25,6 +25,12 @@ from optimi_lab.solver.smooth import ATOL, RTOL, Evaluate, Halt, Solution, kkt_b
 
 __all__ = ['mgda', 'pareto_continuation']
 
+
+def _unresolved_first(solution: Solution) -> float:
+    """The order that names the worst solution: one with no residual (no evaluated point) before any number."""
+    return np.inf if solution.residual is None else solution.residual
+
+
 _ARMIJO = 1e-4
 #: The curvature on ``t`` that makes the direction QP strictly convex; negligible beside ``|d|^2``.
 _T_CURVATURE = 1e-6
@@ -77,7 +83,7 @@ def mgda(
     lo, hi = np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
     starts = np.atleast_2d(np.asarray(x0, dtype=float))
     found = [_descend(evaluate, start, lo, hi, rtol=rtol, atol=atol, max_iterations=max_iterations) for start in starts]
-    worst = max(found, key=lambda s: s.residual)
+    worst = max(found, key=_unresolved_first)
     halt = Halt.CONVERGED if all(s.halt is Halt.CONVERGED for s in found) else worst.halt
     return Solution(
         halt,
@@ -136,7 +142,7 @@ def pareto_continuation(
         path.append(solved.x)
     solutions.append(last)
     front = tuple(evaluate(s.x) for s in solutions)
-    worst = max(solutions, key=lambda s: s.residual)
+    worst = max(solutions, key=_unresolved_first)
     halt = Halt.CONVERGED if all(s.halt is Halt.CONVERGED for s in solutions) else worst.halt
     return Solution(
         halt, worst.x, front[0], sum(s.iterations for s in solutions), worst.residual, front=front, reason=worst.reason

@@ -65,7 +65,7 @@ def milp(
     lo = np.where(integrality, np.ceil(problem.lo), problem.lo)
     hi = np.where(integrality, np.floor(problem.hi), problem.hi)
     if np.any(lo > hi):
-        return StructuredSolution(Halt.INFEASIBLE, problem.lo.copy(), np.nan, 0, reason='an integer range is empty')
+        return StructuredSolution(Halt.INFEASIBLE, problem.lo.copy(), None, 0, reason='an integer range is empty')
     cut, added = _root_cuts(problem.with_bounds(lo, hi), integrality, cut_rounds)
     evidence = ['milp:branch_and_bound', f'cuts:gomory_mixed_integer:{added}']
     counter = itertools.count()
@@ -88,7 +88,7 @@ def milp(
             return StructuredSolution(
                 relaxed.halt,
                 incumbent.x if incumbent is not None else problem.lo.copy(),
-                incumbent.value if incumbent is not None else np.nan,
+                incumbent.value if incumbent is not None else None,
                 nodes,
                 bound=min(pruned_bound, bound, heap[0][0] if heap else np.inf),
                 reason=f'a node relaxation is unresolved: {relaxed.reason or relaxed.halt}',
@@ -114,7 +114,7 @@ def milp(
                 return StructuredSolution(
                     Halt.UNBOUNDED,
                     np.where(integrality, rounded, witness.x),
-                    np.nan,
+                    None,
                     nodes,
                     bound=-np.inf,
                     reason='the unbounded relaxation has a verified integer feasible point',
@@ -133,7 +133,7 @@ def milp(
                 return StructuredSolution(
                     Halt.UNEVALUABLE,
                     incumbent.x if incumbent is not None else problem.lo.copy(),
-                    incumbent.value if incumbent is not None else np.nan,
+                    incumbent.value if incumbent is not None else None,
                     nodes,
                     bound=-np.inf,
                     reason='integer feasibility could not be verified; rescale the rows of the unbounded relaxation',
@@ -151,9 +151,9 @@ def milp(
     if incumbent is None:
         halt = Halt.INFEASIBLE if closed else Halt.ITERATION_LIMIT
         reason = 'every node is infeasible' if closed else f'no integer point within {node_limit} nodes'
-        open_bound = min((b for b, *_ in heap), default=np.nan)
+        open_bound = min((b for b, *_ in heap), default=None)
         return StructuredSolution(
-            halt, problem.lo.copy(), np.nan, nodes, bound=open_bound, reason=reason, evidence=tuple(evidence)
+            halt, problem.lo.copy(), None, nodes, bound=open_bound, reason=reason, evidence=tuple(evidence)
         )
     bound = min(incumbent.value, pruned_bound, heap[0][0] if heap else np.inf)
     return StructuredSolution(

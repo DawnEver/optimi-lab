@@ -434,8 +434,13 @@ def test_the_study_docstring_states_the_slot_rule() -> None:
 
 def test_a_rejected_request_files_no_strategy_event(tmp_path: Path) -> None:
     path = tmp_path / 'r.jsonl'
-    with pytest.raises(TypeError, match='fixed/sample design'):
+    with pytest.raises(Refusal, match='fixed/sample design'):
         study(_search_request(path, object()))  # type: ignore[arg-type]
     with pytest.raises(Refusal, match='different design space'):
         study(_search_request(path, SearchStrategy(FixedDesign(((0.1, 2.5, 9.0),)), generations=1)))
     assert not [e for e in Record(path).replay() if e.kind == 'study_strategy']
+
+
+def test_a_policy_refuses_an_undeclared_fidelity() -> None:
+    with pytest.raises(Refusal, match='FidelityEvaluation'):
+        EvaluationPolicy(fidelities=('fine',), primary_cost=1.0)  # type: ignore[arg-type]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from optimi_lab.core.errors import Refusal
 from optimi_lab.core.random_streams import Stream
 
 
@@ -37,5 +38,5 @@ def test_different_streams_differ(left, right) -> None:
 
 @pytest.mark.parametrize(('seed', 'path'), [(-1, ()), (True, ()), (1.5, ()), (1, ('',)), (1, ['a'])])
 def test_a_malformed_stream_is_refused(seed, path) -> None:
-    with pytest.raises(ValueError, match='stream'):
+    with pytest.raises(Refusal, match='stream'):
         Stream(seed, path)

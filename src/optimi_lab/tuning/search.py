@@ -30,7 +30,6 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-import numpy as np
 from lab_commons.outcomes import Record
 from lab_commons.temp import TEMP_PREFIX
 from learn_lab.space import Dimension
@@ -106,7 +105,7 @@ def minimize(
     *,
     method: str = 'bayesian',
     budget: int,
-    seed: int | None = None,
+    seed: int,
     initial: int | None = None,
     fidelities: Mapping[str, float] | None = None,
 ) -> Tuning:
@@ -115,12 +114,12 @@ def minimize(
     *initial* is the size of the first batch (a population, a model's initial design, CMA-ES's
     population); None takes ``max(2, min(budget, 2 (d + 1)))``. *fidelities* maps each level name to its cost,
     cheapest first and the last the truth; a fidelity method needs it and calls ``objective(settings,
-    level)``, every other method refuses it. *seed* None draws one, reported on the result.
+    level)``, every other method refuses it. *seed* is required: a run is reproducible or it is not evidence.
     """
     chosen = _method(method, space, fidelities)
     if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
         refuse(f'a tuning budget is a count of objective calls >= 1, got {budget!r}')
-    seed = int(np.random.SeedSequence().entropy % 2**31) if seed is None else int(seed)
+    seed = int(seed)
     levels = None if fidelities is None else Fidelity(tuple(Level(n, float(c)) for n, c in fidelities.items()))
     problem = Problem(problem_space(space), (Objective(_SCORE),), fidelity=levels)
     capability = Capability((_SCORE,), fidelities=tuple(fidelities or ()))

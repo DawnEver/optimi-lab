@@ -5,6 +5,7 @@ Every expected value is arithmetic on a front small enough to do by hand; none i
 
 import numpy as np
 import pytest
+from lab_commons.outcomes import Status
 
 from optimi_lab.core import Refusal
 from optimi_lab.metric import (
@@ -21,7 +22,10 @@ def test_spacing_by_hand():
     """L1 nearest distances 1, 1, 2: mean 4/3, squared deviations 6/9, over n - 1 = 2."""
     assert spacing(np.array([[0.0, 0.0], [1.0, 0.0], [3.0, 0.0]])) == pytest.approx(np.sqrt(1 / 3))
     assert spacing(np.array([[0.0, 1.0], [0.5, 0.5], [1.0, 0.0]])) == 0.0
-    assert np.isnan(spacing(np.array([[0.0, 1.0]])))
+    with pytest.raises(Refusal, match='at least 2'):
+        spacing(np.array([[0.0, 1.0]]))
+    with pytest.raises(Refusal, match='at least 2'):
+        generalized_spread(np.array([[0.0, 1.0]]), np.array([[0.0, 1.0], [1.0, 0.0]]))
 
 
 def test_generalized_spread_is_zero_on_an_even_front_through_the_extremes():
@@ -55,16 +59,22 @@ def test_fixed_normalization_takes_the_union_minimum_and_the_front_maximum():
 def test_front_metrics_on_the_two_corner_front():
     """HV of (0, 1) and (1, 0) at r: 2 r (r - 1) - (r - 1)^2; IGD+ 0, coverage 1, spacing 0, spread 0."""
     front = np.array([[0.0, 1.0], [1.0, 0.0]])
-    out = front_metrics(front, front)
+    cell = front_metrics(front, front)
+    assert cell.status is Status.OK and cell.reason is None
+    out = cell.values
     for r in (1.01, 1.1, 2.0):
         assert out[f'HV({r})'] == pytest.approx(2 * r * (r - 1) - (r - 1) ** 2)
     assert (out['IGD+'], out['coverage'], out['spacing'], out['spread']) == (0.0, 1.0, 0.0, 0.0)
 
 
 def test_front_metrics_of_an_empty_run():
-    out = front_metrics(np.empty((0, 2)), np.array([[0.0, 1.0], [1.0, 0.0]]), references=(1.1,))
+    """Spacing and spread are undefined below two points: the cell is PARTIAL and its reason says why, no NaN."""
+    cell = front_metrics(np.empty((0, 2)), np.array([[0.0, 1.0], [1.0, 0.0]]), references=(1.1,))
+    out = cell.values
     assert out['HV(1.1)'] == 0.0 and out['IGD+'] == float('inf') and out['coverage'] == 0.0
-    assert np.isnan(out['spacing']) and np.isnan(out['spread'])
+    assert 'spacing' not in out and 'spread' not in out
+    assert cell.status is Status.PARTIAL and cell.reason.kind == 'undefined_metric'
+    assert 'at least 2' in cell.reason.text
 
 
 def test_within_budget_counts_the_leading_rows_a_budget_pays_for():
