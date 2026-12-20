@@ -132,13 +132,13 @@ def ipop_cmaes(
 class Capped:
     """Cap a stage's asks and keep what was told, without taking over the run's identity cache.
 
-    Every other attribute (``best``, ``design()``, ...) is the capped solver's own.
+    The capped solver is :attr:`solver`; its own attributes (``best``, ``design()``, ...) are read there.
     """
 
     def __init__(self, solver: Solver, evaluations: int, *, distinct: bool, repeat_limit: int | None) -> None:
         if evaluations < 1:
             refuse(f'evaluations must be at least 1, got {evaluations!r}')
-        self._solver, self._cap = solver, evaluations
+        self.solver, self._cap = solver, evaluations
         self._distinct = distinct
         self._repeat_limit = repeat_limit
         self._asked = 0
@@ -148,11 +148,8 @@ class Capped:
         self._repeats = 0
         self.results: list[Result] = []
 
-    def __getattr__(self, name: str) -> object:
-        return getattr(self._solver, name)
-
     def ask(self, capacity: int) -> Sequence[Action]:
-        actions = self._solver.ask(min(capacity, self._cap - self._asked)) if self._asked < self._cap else []
+        actions = self.solver.ask(min(capacity, self._cap - self._asked)) if self._asked < self._cap else []
         if self._distinct:
             keys = {action.identity.key for action in actions}
             self._repeats = self._repeats + len(actions) if keys and keys <= self._decided else 0
@@ -168,14 +165,14 @@ class Capped:
         if self._distinct:
             self._pending -= len(results)
             self._decided.update(r.action.identity.key for r in results if r.cell.status.decided)
-        self._solver.tell(results)
+        self.solver.tell(results)
 
     @property
     def done(self) -> bool:
         if self._distinct:
             stalled = self._repeat_limit is not None and self._repeats >= self._repeat_limit
-            return self._pending == 0 and (self._asked >= self._cap or stalled or self._solver.done)
-        return len(self.results) >= self._cap or self._solver.done
+            return self._pending == 0 and (self._asked >= self._cap or stalled or self.solver.done)
+        return len(self.results) >= self._cap or self.solver.done
 
 
 def memetic(

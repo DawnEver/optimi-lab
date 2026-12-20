@@ -20,19 +20,22 @@ from optimi_lab.operator.restoration_objective import _Objective, _objective_dir
 __all__ = ['ProjectionResult', 'ProjectionStop', 'RestorationRows', 'staged_projection']
 
 
-@dataclass(frozen=True, slots=True, init=False)
-class RestorationRows:
+@dataclass(frozen=True, slots=True, eq=False)
+class _RestorationRowsFields:
+    members: tuple[tuple[str, ...], ...]
+    residual: np.ndarray
+    jacobian: np.ndarray
+    hard: np.ndarray
+
+
+@dataclass(frozen=True, slots=True, eq=False, init=False)
+class RestorationRows(_RestorationRowsFields):
     """One snapshot of inequality residuals, positive where violated, and their Jacobian.
 
     Each row owns one or more stable member names; grouping does not change their identities.
     A physical hard row never inherits a shortfall allowance. Mark it independently of which
     affine rows the caller holds in a particular QP. Arrays are copied from the callback.
     """
-
-    members: tuple[tuple[str, ...], ...]
-    residual: np.ndarray
-    jacobian: np.ndarray
-    hard: np.ndarray
 
     def __init__(
         self,
@@ -65,10 +68,7 @@ class RestorationRows:
             refuse('restoration requires finite residuals and Jacobian entries')
         for array in (values, slopes, mask):
             array.setflags(write=False)
-        object.__setattr__(self, 'members', groups)
-        object.__setattr__(self, 'residual', values)
-        object.__setattr__(self, 'jacobian', slopes)
-        object.__setattr__(self, 'hard', mask)
+        _RestorationRowsFields.__init__(self, groups, values, slopes, mask)
 
 
 def _baseline_allowances(rows: RestorationRows) -> Mapping[str, float]:

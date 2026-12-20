@@ -35,7 +35,7 @@ from optimi_lab.solver.prescreened import prescreened
 from optimi_lab.solver.protocol import Solver
 from optimi_lab.solver.requires import Ineligible, NeedsTransform, Requires, match
 from optimi_lab.solver.rvea import rvea
-from optimi_lab.solver.seeding import SEEDING, Seeding, search_embedding
+from optimi_lab.solver.seeding import SEEDING, Seeding, design_start, one_start_row, search_embedding
 from optimi_lab.solver.sequential import nelder_mead
 from optimi_lab.solver.structured import STRUCTURED, StructuredSolver
 from optimi_lab.solver.swarm import mopso
@@ -146,7 +146,7 @@ def build_solver(
     if isinstance(verdict, NeedsTransform) and set(verdict.transforms) - {'embed'}:
         refuse(f'{name} runs this problem only after {list(verdict.transforms)}, which the builder does not apply')
     if name in STRUCTURED:
-        return StructuredSolver(problem, capability, name, **_design_start(name, problem, initial), **extra)
+        return StructuredSolver(problem, capability, name, **design_start(name, problem, initial), **extra)
     if missing := [key for key in _REQUIRED.get(name, ()) if key not in extra]:
         refuse(f'{name} needs settings.{missing[0]}')
     if 'aspiration' in extra:
@@ -169,7 +169,7 @@ def build_solver(
     extra |= {key: value for key, value in robust.items() if value is not None}
     seeding = SEEDING[name]
     if seeding is Seeding.SLOPES:
-        return GradientSolver(problem, capability, name, **_design_start(name, problem, initial), **extra)
+        return GradientSolver(problem, capability, name, **design_start(name, problem, initial), **extra)
     seeded = _seeded(
         name,
         seeding,
@@ -285,7 +285,7 @@ def _seeded(
     """The first-batch and budget settings *seeding* hands the factory (*extra* loses what they consume)."""
     evaluations = population * (generations + 1)
     if seeding is Seeding.START:
-        return {'max_evaluations': evaluations, **({} if initial is None else {'start': _one_row(name, initial)})}
+        return {'max_evaluations': evaluations, **({} if initial is None else {'start': one_start_row(name, initial)})}
     if seeding.draws_own and initial is not None:
         refuse(f'{name} draws its own first batch ({seeding.value}); it was handed {len(initial)} row(s) to ignore')
     if seeding is Seeding.STARTS:
@@ -302,18 +302,6 @@ def _seeded(
     if seeding in own:
         return own[seeding]
     return {'spec': SampleSpec(n_samples=population, seed=seed) if initial is None else None, 'initial': initial}
-
-
-def _one_row(name: str, initial: np.ndarray) -> np.ndarray:
-    """The one unit-cube row a one-start solver walks from."""
-    if len(initial) != 1:
-        refuse(f'{name} walks from ONE start point; it was handed {len(initial)} row(s)')
-    return np.asarray(initial[0], dtype=float)
-
-
-def _design_start(name: str, problem: Problem, initial: np.ndarray | None) -> dict[str, object]:
-    """A design-reading one-start solver's ``start=``: the one row decoded, else none (the cube's center)."""
-    return {} if initial is None else {'start': problem.space.decode(_one_row(name, initial))}
 
 
 def _local(name: str, local: object) -> Callable[..., Solver]:

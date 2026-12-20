@@ -355,8 +355,8 @@ def test_memetic_is_built_by_name_exploring_then_landing_a_walk_from_its_best_de
         settings={'refine': 'lbfgsb', 'refine_evaluations': 40, 'land': False},
     )
     outcome = run(PROBLEM, oracle, solver, Record(tmp_path / 'r.jsonl'), Budget(evaluations=400))
-    (local,) = solver.finished[1:]
-    assert abs(local.design()['x'] - DEEP) < 1e-4
+    (capped,) = solver.finished[1:]
+    assert abs(capped.solver.design()['x'] - DEEP) < 1e-4
     assert outcome.ledger.evaluations <= 8 * 3 + 40
 
 
