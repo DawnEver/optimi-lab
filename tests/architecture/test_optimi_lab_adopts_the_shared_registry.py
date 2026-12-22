@@ -418,13 +418,11 @@ _MECHANISMS: Final[dict[str, tuple[str, ...]]] = {
     # RECORDS-NEVER-LAND-IN-SCRATCH is a deny row the re-rendered `scripts/deny_rules.py` ships and `_GUARD` pins
     # by name; HOOKS-LIVE-OR-LOUD is the rendered deny engine and launcher saying so themselves when they are what
     # still runs, behind the tracked `.claude/settings.json`; NEVER-STOP is the Stop row (`taskbacklog stop`) the
-    # hook dispatcher wired there runs; PUSH-WAITS-FOR-ITS-LAND is the base pre-push `land-wait` row this
-    # pyproject's hooks table installs; STACKED-ON-DECLARED is `forge pr create`'s admission (`pradmit`), as for
+    # hook dispatcher wired there runs; STACKED-ON-DECLARED is `forge pr create`'s admission (`pradmit`), as for
     # NO-STACKED-PRS.
     'RECORDS-NEVER-LAND-IN-SCRATCH': (_GUARD, _GUARD_RULES),
     'HOOKS-LIVE-OR-LOUD': ('.claude/hooks/deny-commands.cjs', '.claude/hooks/py.cjs', '.claude/settings.json'),
     'NEVER-STOP': (_GUARD, '.claude/settings.json'),
-    'PUSH-WAITS-FOR-ITS-LAND': (_PYPROJECT, _HOOKS),
     'STACKED-ON-DECLARED': (_PYPROJECT, _ADMISSION),
     'MERGE-OR-DELETE': (_PYPROJECT, _ORIGIN),
 }
@@ -512,12 +510,10 @@ _ABSENT: Final = frozenset({
     'PROPOSED-BEFORE-COMMIT',
     # ADMITTED 2026-12-19 with the dev-lab e3ff99b0 relock, each with no subject in this tree: no session channel
     # is declared here (CHANNEL-IS-THE-USER is the session bridge's), no host file and no TASK.md allocate anything
-    # here (CONFIG-IS-ACCESS-TASK-IS-ALLOCATION), no crate or native wheel is built here (NATIVE-WHEELS-DECLARED),
-    # and the merge tick that stops on a red tip is the forge's, with no consumer body (TIP-RED-STOPS-MERGES).
+    # here (CONFIG-IS-ACCESS-TASK-IS-ALLOCATION), no crate or native wheel is built here (NATIVE-WHEELS-DECLARED).
     'CHANNEL-IS-THE-USER',
     'CONFIG-IS-ACCESS-TASK-IS-ALLOCATION',
     'NATIVE-WHEELS-DECLARED',
-    'TIP-RED-STOPS-MERGES',
 })
 
 #: The ceiling on the gap, MEASURED the day this file was written. It may only go DOWN FOR A RULE
@@ -598,7 +594,8 @@ _ABSENT: Final = frozenset({
 #: AND 23 -> 27 on 2026-12-19, A RISE for four rules this repo had never carried: the dev-lab e3ff99b0 relock
 #: brought CHANNEL-IS-THE-USER, CONFIG-IS-ACCESS-TASK-IS-ALLOCATION, NATIVE-WHEELS-DECLARED and TIP-RED-STOPS-MERGES,
 #: none with a subject in this tree; admitted with their reasons above rather than left in neither set.
-_ABSENT_CEILING: Final = 27
+#: AND DOWN, 27 -> 26 on 2026-12-22: dev-lab e2459b73 retired TIP-RED-STOPS-MERGES (a red tip is reported, not a hold).
+_ABSENT_CEILING: Final = 26
 
 
 def _adoption() -> Adoption:
