@@ -510,6 +510,14 @@ _ABSENT: Final = frozenset({
     'WORK-FROM-THE-QUEUE',
     'CHECK-RULINGS-BEFORE-ASKING',
     'PROPOSED-BEFORE-COMMIT',
+    # ADMITTED 2026-12-19 with the dev-lab e3ff99b0 relock, each with no subject in this tree: no session channel
+    # is declared here (CHANNEL-IS-THE-USER is the session bridge's), no host file and no TASK.md allocate anything
+    # here (CONFIG-IS-ACCESS-TASK-IS-ALLOCATION), no crate or native wheel is built here (NATIVE-WHEELS-DECLARED),
+    # and the merge tick that stops on a red tip is the forge's, with no consumer body (TIP-RED-STOPS-MERGES).
+    'CHANNEL-IS-THE-USER',
+    'CONFIG-IS-ACCESS-TASK-IS-ALLOCATION',
+    'NATIVE-WHEELS-DECLARED',
+    'TIP-RED-STOPS-MERGES',
 })
 
 #: The ceiling on the gap, MEASURED the day this file was written. It may only go DOWN FOR A RULE
@@ -587,7 +595,10 @@ _ABSENT: Final = frozenset({
 #: AND 19 -> 23 on 2026-12-07, A RISE for four rules this repo had never carried: the dev-lab 7720c7d2 relock
 #: brought nine. Five were adopted with mechanisms already live here; the four task-ledger and freeze rules above
 #: have no subject in this tree and are admitted with their reasons rather than left in neither set.
-_ABSENT_CEILING: Final = 23
+#: AND 23 -> 27 on 2026-12-19, A RISE for four rules this repo had never carried: the dev-lab e3ff99b0 relock
+#: brought CHANNEL-IS-THE-USER, CONFIG-IS-ACCESS-TASK-IS-ALLOCATION, NATIVE-WHEELS-DECLARED and TIP-RED-STOPS-MERGES,
+#: none with a subject in this tree; admitted with their reasons above rather than left in neither set.
+_ABSENT_CEILING: Final = 27
 
 
 def _adoption() -> Adoption:
