@@ -255,6 +255,11 @@ dependency_inputs = ['pyproject.toml', 'uv.lock']
 source_roots = ['src']
 collect = 'tests'
 
+# The security scan's declared differences (dev_lab.dev.forgesecurity). User ruling integrator D186 (2026-12-22): accepted while
+# no fixed pillow is released; remove this row once one is locked.
+[tool.dev_lab.security]
+accepted = { GHSA-rr9w-vmjp-9cg9 = "pillow <= 13.0.0, no fixed release: ImageMath integer divide/modulo by -1 can crash; this repo uses no ImageMath" }
+
 [tool.dev_lab.parts]
 output = "output/logs"
 # User ruling 2026-10-30: no hosted runner is a workstation; the live-checkout tests are run by no part.
