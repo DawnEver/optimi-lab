@@ -33,7 +33,16 @@ from optimi_lab.core import SampleKind, SampleSpec, refuse
 from optimi_lab.problem import Embedding, Problem, needs_embedding
 from optimi_lab.solver.gradient import METHODS
 
-__all__ = ['SEEDING', 'SEQUENTIAL', 'Seeding', 'batch_bound', 'require_seedable', 'search_embedding']
+__all__ = [
+    'SEEDING',
+    'SEQUENTIAL',
+    'Seeding',
+    'batch_bound',
+    'design_start',
+    'one_start_row',
+    'require_seedable',
+    'search_embedding',
+]
 
 
 class Seeding(StrEnum):
@@ -66,6 +75,7 @@ SEEDING: Final[Mapping[str, Seeding]] = MappingProxyType({
     **dict.fromkeys(('asha', 'hyperband', 'mfbo'), _L),
     **dict.fromkeys(('cmaes', 'ipop_cmaes'), _S),
     **dict.fromkeys(('bobyqa', 'mads', 'model_trust_region', 'nelder_mead'), _START),
+    'memetic': _P,
     'multistart': Seeding.STARTS,
     'scalarisation_scan': Seeding.SCAN,
     **dict.fromkeys(METHODS, Seeding.SLOPES),
@@ -121,3 +131,15 @@ def require_seedable(name: str, initial: np.ndarray | SampleSpec | None) -> None
 def search_embedding(problem: Problem) -> Embedding | None:
     """The embedding a solver reads a conditional *problem* through; None when its space needs none."""
     return Embedding(problem.space) if needs_embedding(problem.space) else None
+
+
+def one_start_row(name: str, initial: np.ndarray) -> np.ndarray:
+    """The one unit-cube row a one-start solver walks from."""
+    if len(initial) != 1:
+        refuse(f'{name} walks from ONE start point; it was handed {len(initial)} row(s)')
+    return np.asarray(initial[0], dtype=float)
+
+
+def design_start(name: str, problem: Problem, initial: np.ndarray | None) -> dict[str, object]:
+    """A design-reading one-start solver's ``start=``: the one row decoded, else none (the cube's center)."""
+    return {} if initial is None else {'start': problem.space.decode(one_start_row(name, initial))}

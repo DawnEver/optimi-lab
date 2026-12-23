@@ -247,8 +247,8 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'this one has a CI workflow -- so the named set IS the deliverable. Everything around it is the '
         "family's: `scan_doors`, `floating_requirements`, `unlocked` and `assert_doors_deliver` are all "
         '`dev_lab.dev.installdoor`, which is why this is a BINDER and a `STAYS` rather than a `SPLITS`. '
-        'THE SIDE WAS MEASURED, NOT PICKED. RE-MEASURED 2026-10-23 after group and frozen-lock adoption: '
-        'own=69 hits=1 -> 1.45%, down from own=75 hits=1 -> 1.33% on 2026-10-04, so it is still over '
+        'THE SIDE WAS MEASURED, NOT PICKED. RE-MEASURED 2026-12-05 after ai-lab joined the floating kit (D50): '
+        'own=75 hits=1 -> 1.33%, up from own=69 hits=1 -> 1.45% on 2026-10-23 after group and frozen-lock adoption, down from own=75 hits=1 -> 1.33% on 2026-10-04, so it is still over '
         'the binder ceiling and under the bar, recorded in BELOW_THE_BAR.',
     ),
     'scripts/pdoc.py': Placement(
@@ -752,7 +752,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'path resolution, no configuration file" -- and `pyproject.toml` repeats it in a comment. Until this '
         'file both were PROSE, and a `structlog` import added to one function would have left every word of '
         "the claim reading exactly as it does now. Which three distributions are permitted is this library's "
-        "decision and nobody else's. RE-MEASURED 2026-12-08 after Box came from learn-lab's public surface and the internal-reach gap closed at 0: own=191 hits=2 -> 1.05%, down from own=193 hits=3 -> 1.55% on 2026-12-07 after LEARN_LAB_SURFACES narrowed learn-lab to its public surfaces (D158), up from own=152 hits=2 -> 1.32% on 2026-11-13 after lab_commons.temp was admitted by name, up from own=151 hits=2 -> 1.32% on 2026-11-08 after A1 (learn-lab joined the runtime), up from own=150 hits=2 -> 1.33% on 2026-10-23 after development-group isolation and URL-composition guards, itself up from "
+        "decision and nobody else's. RE-MEASURED 2026-12-19 after ai-lab joined the runtime (D50) beside the D158 surfaces: own=192 hits=2 -> 1.04%, up from own=191 hits=2 -> 1.05% on 2026-12-08 after Box came from learn-lab's public surface and the internal-reach gap closed at 0: own=191 hits=2 -> 1.05%, down from own=193 hits=3 -> 1.55% on 2026-12-07 after LEARN_LAB_SURFACES narrowed learn-lab to its public surfaces (D158), up from own=152 hits=2 -> 1.32% on 2026-11-13 after lab_commons.temp was admitted by name, up from own=151 hits=2 -> 1.32% on 2026-11-08 after A1 (learn-lab joined the runtime), up from own=150 hits=2 -> 1.33% on 2026-10-23 after development-group isolation and URL-composition guards, itself up from "
         'own=126 hits=2 -> 1.59% after P11, up from own=125 repo=2 -> 1.6% after P9 admitted numerics-lab, up from own=109 repo=1 -> 0.92% after P12 '
         'added the R1 scipy guard, down from own=90 repo=1 -> 1.11% after P8 admitted lab_commons.outcomes on '
         '2026-10-17, down from own=84 repo=2 -> 2.38% on 2026-09-19, down from own=86 repo=2 -> 2.33% on '

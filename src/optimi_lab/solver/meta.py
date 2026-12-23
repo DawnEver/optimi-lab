@@ -33,7 +33,7 @@ from optimi_lab.solver.cmaes import cmaes
 from optimi_lab.solver.protocol import Solver
 from optimi_lab.solver.scoring import score_rows
 
-__all__ = ['Chain', 'ipop_cmaes', 'memetic', 'multistart', 'restarts', 'scalarisation_scan', 'warm_start']
+__all__ = ['Capped', 'Chain', 'ipop_cmaes', 'memetic', 'multistart', 'restarts', 'scalarisation_scan', 'warm_start']
 
 
 class Chain:
@@ -129,13 +129,16 @@ def ipop_cmaes(
     return restarts(lambda k: cmaes(problem, capability, population=base * factor**k, seed=seed + k, **settings), count)
 
 
-class _Capped:
-    """Cap a stage's asks and keep what was told, without taking over the run's identity cache."""
+class Capped:
+    """Cap a stage's asks and keep what was told, without taking over the run's identity cache.
+
+    The capped solver is :attr:`solver`; its own attributes (``best``, ``design()``, ...) are read there.
+    """
 
     def __init__(self, solver: Solver, evaluations: int, *, distinct: bool, repeat_limit: int | None) -> None:
         if evaluations < 1:
             refuse(f'evaluations must be at least 1, got {evaluations!r}')
-        self._solver, self._cap = solver, evaluations
+        self.solver, self._cap = solver, evaluations
         self._distinct = distinct
         self._repeat_limit = repeat_limit
         self._asked = 0
@@ -146,7 +149,7 @@ class _Capped:
         self.results: list[Result] = []
 
     def ask(self, capacity: int) -> Sequence[Action]:
-        actions = self._solver.ask(min(capacity, self._cap - self._asked)) if self._asked < self._cap else []
+        actions = self.solver.ask(min(capacity, self._cap - self._asked)) if self._asked < self._cap else []
         if self._distinct:
             keys = {action.identity.key for action in actions}
             self._repeats = self._repeats + len(actions) if keys and keys <= self._decided else 0
@@ -162,14 +165,14 @@ class _Capped:
         if self._distinct:
             self._pending -= len(results)
             self._decided.update(r.action.identity.key for r in results if r.cell.status.decided)
-        self._solver.tell(results)
+        self.solver.tell(results)
 
     @property
     def done(self) -> bool:
         if self._distinct:
             stalled = self._repeat_limit is not None and self._repeats >= self._repeat_limit
-            return self._pending == 0 and (self._asked >= self._cap or stalled or self._solver.done)
-        return len(self.results) >= self._cap or self._solver.done
+            return self._pending == 0 and (self._asked >= self._cap or stalled or self.solver.done)
+        return len(self.results) >= self._cap or self.solver.done
 
 
 def memetic(
@@ -213,7 +216,7 @@ def memetic(
             refuse('repeat_limit must be a positive integer')
         if not distinct_exploration:
             refuse('repeat_limit requires distinct_exploration')
-    head = _Capped(explore, evaluations, distinct=distinct_exploration, repeat_limit=repeat_limit)
+    head = Capped(explore, evaluations, distinct=distinct_exploration, repeat_limit=repeat_limit)
 
     def stages() -> Iterator[Solver]:
         yield head
