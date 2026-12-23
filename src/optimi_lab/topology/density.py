@@ -160,7 +160,7 @@ class DensityFilter:
             vals.append((radius - dist[i, j]) * domain.measures[j])
         h = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
         sums = np.asarray(h.sum(axis=1)).ravel()
-        self.domain = domain
+        self.domain, self.radius, self.kind = domain, radius, 'cone'
         self.matrix = sp.diags(1.0 / (np.full_like(sums, sums.max()) if void_padding else sums)) @ h
 
     def forward(self, x: np.ndarray) -> np.ndarray:
@@ -181,7 +181,7 @@ class HelmholtzFilter:
         laplacian = sp.coo_matrix(
             (np.concatenate([w, w, -w, -w]), (np.concatenate([a, b, a, b]), np.concatenate([a, b, b, a]))), (n, n)
         )
-        self.domain = domain
+        self.domain, self.radius, self.kind = domain, radius, 'helmholtz'
         self.mass = domain.measures
         self.operator = (sp.diags(self.mass) + (radius / _HELMHOLTZ_RADIUS_FACTOR) ** 2 * laplacian).tocsc()
 
