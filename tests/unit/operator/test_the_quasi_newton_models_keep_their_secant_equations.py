@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from numerics_lab.quasi_newton import secant_pair, two_loop
+from numerics_lab.quasi_newton import LbfgsMemory
 
 from optimi_lab.operator.quasi_newton import bfgs_inverse_update, bfgs_update, sr1_update
 
@@ -44,15 +44,17 @@ def test_a_negative_curvature_pair_is_skipped() -> None:
 
 def test_the_two_loop_equals_the_dense_bfgs_inverse_from_the_same_h0() -> None:
     s, y = _pairs(4)
-    h0 = 0.5
-    dense = h0 * np.eye(_N)
+    memory, shorter = LbfgsMemory(4), LbfgsMemory(3)
+    for k in range(4):
+        assert memory.push(s[k], y[k])
+        assert shorter.push(s[k], y[k])
+    dense = memory.gamma * np.eye(_N)  # the memory's own H0
     for k in range(4):
         dense = bfgs_inverse_update(dense, s[k], y[k])
-    pairs = [secant_pair(s[k], y[k]) for k in range(4)]
     q = _RNG.standard_normal(_N)
-    np.testing.assert_allclose(two_loop(q, pairs, lambda v: h0 * v), dense @ q, rtol=1e-10)
+    np.testing.assert_allclose(memory.inverse_apply(q), dense @ q, rtol=1e-10)
     # Planted control: dropping the oldest pair changes the answer.
-    assert not np.allclose(two_loop(q, pairs[1:], lambda v: h0 * v), dense @ q, rtol=1e-6)
+    assert not np.allclose(shorter.inverse_apply(q), dense @ q, rtol=1e-6)
 
 
 def test_sr1_keeps_the_secant_equation_and_skips_a_vanishing_denominator() -> None:

@@ -218,7 +218,6 @@ addopts = """
 -v -q
 -ra
 -s
---cov=src --cov=scripts --cov-report html --no-cov-on-fail --cov-append
 --doctest-modules --doctest-continue-on-failure
 """
 testpaths = [

@@ -108,6 +108,4 @@ clean:
 	rm -rf .mypy_cache/
 	rm -rf output/cache/coverage/html/
 	rm -rf *.egg-info
-	rm -f .coverage
-	rm -f .coverage.*
 	rm -f result.json
