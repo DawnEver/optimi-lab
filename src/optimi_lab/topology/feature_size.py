@@ -1,8 +1,8 @@
-"""PROPOSED (motronics B52 PA-013 S4): minimum feature sizes as differentiable CONSTRAINTS on the nominal design.
+"""PROPOSED: minimum feature sizes as differentiable CONSTRAINTS on the nominal design.
 
 WHY: the robust formulation (:func:`~.density.length_scale`) only holds members the ERODED realization keeps. A
 nominal-only sliver that the eroded realization drops, and that the objective ignores, survives into the 0/1
-design (motronics v0, HPC topo30: 0.46 mm iron and a 0.70 mm hole against a declared 1 mm). Nothing in the robust
+design (measured on one run: 0.46 mm iron and a 0.70 mm hole against a declared 1 mm). Nothing in the robust
 objective sees it; these rows do.
 
 THE MEASURE: Zhou, Lazarov, Wang & Sigmund 2015 (CMAME 293), "Minimum length scale in topology optimization by
@@ -17,7 +17,7 @@ flat::
 
 ``w_i = A_i / sum A`` over the FREE cells (a passive cell is the user's, not the optimizer's); ``L`` the filter's
 own length (the cone's radius, Helmholtz ``r_h = R / 2 sqrt 3``); ``grad`` the least-squares cell gradient over
-the face neighbours (:func:`cell_gradient`). Each row is ``value <= epsilon`` on the nominal realization
+the face neighbors (:func:`cell_gradient`). Each row is ``value <= epsilon`` on the nominal realization
 (``robust = False``), so a sliver is a violated row whether or not the eroded realization keeps it. The
 gradient is exact: every map is linear but the pointwise factors.
 
@@ -72,9 +72,9 @@ def core_value(size: float, radius: float, filter_kind: str) -> float:
 
 
 def cell_gradient(domain: DesignDomain) -> tuple[sp.csr_matrix, ...]:
-    """One sparse operator per axis: the least-squares gradient of a cell field over each cell's face neighbours.
+    """One sparse operator per axis: the least-squares gradient of a cell field over each cell's face neighbors.
 
-    The normal matrix is regularised by ``1e-6`` of its trace, so a cell with collinear neighbours still has its
+    The normal matrix is regularized by ``1e-6`` of its trace, so a cell with collinear neighbors still has its
     least-norm gradient.
     """
     c, n, dim = domain.centroids, domain.n_cells, domain.dimension

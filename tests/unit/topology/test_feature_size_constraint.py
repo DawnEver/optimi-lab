@@ -1,6 +1,6 @@
-"""The minimum feature-size constraint (motronics B52 PA-013 S4): exact gradient, sliver vs clean, beta gate.
+"""The minimum feature-size constraint: exact gradient, sliver vs clean, beta gate.
 
-The negative control is motronics v0's (HPC topo30): a NOMINAL-only sliver below the declared 1 mm, which the
+The negative control: a NOMINAL-only sliver below the declared 1 mm, which the
 eroded realization drops -- so every robust realization is clean of it -- must still violate the nominal row.
 """
 

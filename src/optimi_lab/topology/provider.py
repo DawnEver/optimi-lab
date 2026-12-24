@@ -96,7 +96,7 @@ class PhysicsProvider(Protocol):
 
 @runtime_checkable
 class Continued(Protocol):
-    """PROPOSED (motronics B52 PA-013 S4): a provider told each continuation stage's projection sharpness.
+    """PROPOSED: a provider told each continuation stage's projection sharpness.
 
     :func:`~.driver.topology_optimize` calls ``at_beta(beta)`` before the stage's first evaluation, so a
     response gated on the stage (:class:`~.feature_size.FeatureSizeConstraint`) reads it.
