@@ -56,23 +56,15 @@ about a tool's configuration loading, not about this tree.
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Final
 
 import pytest
-from dev_lab.dev.allow_adoption import assert_allow_is_adoptable, settings_problems
+from dev_lab.dev import claudesettings
 from dev_lab.dev.autodoors import CODEX_RULES_REL, codex_rules, promises_raw, script_doors
 from dev_lab.dev.famtests import allowguard
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
-
-from scripts.deny_rules import SETTINGS_FILE, allow  # noqa: E402
 
 #: The sanctioned exit a red is pointed at, and the one this repo actually ships.
 _SANCTIONED: Final = './.venv/Scripts/python.exe -m dev_lab.dev.verify'
@@ -84,35 +76,10 @@ _SANCTIONED: Final = './.venv/Scripts/python.exe -m dev_lab.dev.verify'
 _DENIED_ENTRY: Final = 'Bash(pytest *)'
 _HARMLESS_ENTRY: Final = 'Bash(echo *)'
 
-#: AUTO-MODE-RUNS-THE-DOORS, measured 2026-10-05 at lab-commons dd33312: 2 derived rows, 7 family
-#: doors, 3 tracked script entry points, 0 declared. A new door costs this number an argument.
-#: RE-TAKEN 2026-10-07 AT 33, from 12, by counting the rendered `.claude/settings.json` at lab-commons
-#: bb9968e: 2 derived rows, 7 family doors, and 6 spellings (`.venv/`, `./.venv/`,
-#: `.claude/worktrees/*/.venv/`, each Scripts and bin) of each of 4 doors -- `dep --bootstrap`, which
-#: arrived with bb9968e, and the 3 tracked scripts, whose one `.venv/*/python*` glob each it split.
-#: RE-TAKEN 2026-11-10 AT 96, from 33: the relock to the current kit re-rendered `.claude/settings.json`, which
-#: reads 98 allow rows (the doors added since); same headroom of 2: 98 - 2 = 96.
-_ALLOW_FLOOR: Final = 96
-_ALLOW_HEADROOM: Final = 2
-
-
-def _tracked() -> tuple[str, ...]:
-    done = subprocess.run(
-        [shutil.which('git') or 'git', '-C', str(_ROOT), 'ls-files'],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=60,
-    )
-    return tuple(done.stdout.splitlines())
-
 
 def test_the_allow_block_and_the_codex_rules_are_rendered_from_the_door_table() -> None:
-    """AUTO-MODE-RUNS-THE-DOORS: both client renderings current, sized, and promising no raw verb."""
-    adoption = allow(_ROOT)
-    settings = json.loads((_ROOT / SETTINGS_FILE).read_text(encoding='utf-8'))
-    assert settings_problems(settings, adoption) == (), f'stale: run `{sys.executable} scripts/deny_rules.py`'
-    assert_allow_is_adoptable(adoption, _tracked(), floor=_ALLOW_FLOOR, headroom=_ALLOW_HEADROOM)
+    """AUTO-MODE-RUNS-THE-DOORS: both client renderings current and promising no raw verb."""
+    assert claudesettings.drift(_ROOT) is None, 'run `-m dev_lab.dev.claudesettings render`'
     rules = codex_rules(script_doors(_ROOT, shell_doors=()))
     assert (_ROOT / CODEX_RULES_REL).read_text(encoding='utf-8') == rules, 'run `-m dev_lab.dev.autodoors --write`'
     assert promises_raw(rules) == ()

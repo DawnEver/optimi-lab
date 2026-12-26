@@ -39,30 +39,24 @@ WHAT THIS REPO DECLARES ABSENT, on record rather than silently, each measured to
   entry point, so there is no line to put in a refusal. The gap is a CLI, not a capability, and
   saying so is more useful than shipping a rule whose reason would have to trail off.
 
-THE ALLOW HALF (AUTO-MODE-RUNS-THE-DOORS). `ALLOW` renders `.claude/settings.json`'s
-`permissions.allow` from the same adoption plus the family door table and this tree's tracked
-`scripts/` entry points, one NARROW row per door, so auto mode runs a door without a classifier
-prompt. Nothing is declared by hand: the former `scripts/dep.py` row is now a derived door, and
-`uv sync --extra *` is superseded by that door (`dep.py` is THE door onto this environment).
+THE ALLOW HALF IS NOT HERE. `.claude/settings.json` has ONE renderer, `dev_lab.dev.claudesettings` (its delta is
+`[tool.dev_lab.claude]`), which the hourly relock runs. This module once wrote the `permissions` block too, with two
+more spellings of the verdict command, and every relock was red on the difference.
 
-Usage: ``python scripts/deny_rules.py`` rewrites `.claude/hooks/deny-rules.json` and the
-`permissions` block of `.claude/settings.json` from the registry.
+Usage: ``python scripts/deny_rules.py`` rewrites `.claude/hooks/deny-rules.json` from the registry.
 `tests/architecture/test_the_agent_guard_is_live.py` is what refuses the drift between the two.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Final
 
-from dev_lab.dev.allow_adoption import AllowAdoption, permissions_block
-from dev_lab.dev.autodoors import script_doors
 from dev_lab.dev.hook_adoption import HookAdoption, render
 from dev_lab.dev.hooks import Remedy
 from lab_commons.log import emit
 
-__all__ = ['ADOPTION', 'RULES_FILE', 'SETTINGS_FILE', 'VERIFY', 'allow', 'main', 'repo_root']
+__all__ = ['ADOPTION', 'RULES_FILE', 'VERIFY', 'main', 'repo_root']
 
 #: The one verdict command this repo has. No `path`: it is a module in a declared dev dependency,
 #: not a file in this tree, and a remedy may only claim a path it can actually resolve.
@@ -70,9 +64,6 @@ VERIFY: Final = Remedy('verdict-entry-point', './.venv/Scripts/python.exe -m dev
 
 #: Where the engine reads its rules from, as `dev_lab.dev.agent_guard` spells it.
 RULES_FILE: Final = Path('.claude') / 'hooks' / 'deny-rules.json'
-
-#: The agent client's settings; this module owns its `permissions` block, the guard owns `hooks`.
-SETTINGS_FILE: Final = Path('.claude') / 'settings.json'
 
 ADOPTION: Final = HookAdoption(
     app_name='optimi_lab',
@@ -86,25 +77,13 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def allow(root: Path | None = None) -> AllowAdoption:
-    """The allow block: derived exits plus every door, scripts read from the TRACKED tree."""
-    return AllowAdoption(
-        app_name='optimi_lab', adoption=ADOPTION, scripts=script_doors(root or repo_root(), shell_doors=())
-    )
-
-
 def main() -> int:
-    """Render this repo's shippable rules and allow block over the committed files."""
+    """Render this repo's shippable rules over the committed file."""
     root = repo_root()
     target = root / RULES_FILE
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(render(ADOPTION), encoding='utf-8')
     emit(f'wrote {target}', flush=True)
-    settings_path = root / SETTINGS_FILE
-    settings = json.loads(settings_path.read_text(encoding='utf-8'))
-    block = permissions_block(settings, allow(root))
-    settings_path.write_text(json.dumps(block, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    emit(f'wrote {settings_path}', flush=True)
     return 0
 
 
