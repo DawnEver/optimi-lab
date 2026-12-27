@@ -222,7 +222,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         'A BINDER, and the file says so itself: the STATEMENT of every denied shape already moved to '
         '`dev_lab.dev.hooks`, and what is left is the REMEDY half, which is a fact about one '
         "tree -- `app_name='optimi_lab'`, the two rules this repo can offer an exit for, and the two "
-        'it declares ABSENT (NETWORK-VERB, RAW-PROCESS-KILL). Measured 2026-10-05 after AUTO-MODE-RUNS-THE-DOORS: own=24 lines, up from own=17 on 2026-09-17, '
+        'it declares ABSENT (NETWORK-VERB, RAW-PROCESS-KILL). RE-MEASURED 2026-12-27 after the agent settings file kept one renderer, dev-lab`s: own=18 lines, down from own=24 on 2026-10-05 after AUTO-MODE-RUNS-THE-DOORS, up from own=17 on 2026-09-17, '
         'well under the 50-line binder ceiling. ITS SIBLING-LAB TWIN IS NEAR-IDENTICAL and that is not '
         'move evidence but the opposite: the differences are exactly the three things that ought to '
         'differ -- the app name, the prose, and one call -- so both files are already the thin local '
@@ -479,7 +479,7 @@ PLACEMENT: Final[dict[str, Placement]] = {
         '`.claude/settings.json` declares no `permissions` block at all, so this guard has been green over ZERO probed '
         'rows for its whole life, and the property arm is a strict xfail carrying that measurement until a human adds '
         "the first allow row. THAT XFAIL IS NOT THIS ROW'S TO CLOSE: an agent edit adding the block was refused as "
-        "Self-Modification, so the remedy is a human's. RE-MEASURED 2026-10-29 after the guard ran on the locked Node and both box markers left: own=33 hits=0, down from own=35 on 2026-10-19 after the two `node` box markers, up from own=33 on 2026-10-05 after AUTO-MODE-RUNS-THE-DOORS, up from own=12 on 2026-09-19, down from own=77, admitted "
+        "Self-Modification, so the remedy is a human's. RE-MEASURED 2026-12-27 after the settings file kept one renderer and its local floor went: own=13 hits=0, down from own=33 on 2026-10-29 after the guard ran on the locked Node and both box markers left, down from own=35 on 2026-10-19 after the two `node` box markers, up from own=33 on 2026-10-05 after AUTO-MODE-RUNS-THE-DOORS, up from own=12 on 2026-09-19, down from own=77, admitted "
         'by the 50-line binder ceiling. THE RELABEL COST THIS FILE ONE WORD AND THE WORD IS THE POINT. Property 2 '
         'refuses a STAYS with no repo noun anywhere in it, and this file had none -- it said "this repo" throughout and '
         'never said WHICH. That is the evidence the label is paid for, so the pronoun is now the name; no sentence was '
