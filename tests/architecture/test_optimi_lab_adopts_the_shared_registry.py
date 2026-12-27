@@ -314,9 +314,9 @@ _MECHANISMS: Final[dict[str, tuple[str, ...]]] = {
     # ADOPTED with lab-commons ec5e8c5: `[tool.dev_lab.branchset]` declares trunk `main` and no
     # session branches, and the family famtest polices origin and this box against it.
     'ONE-BRANCH-PER-SESSION': ('pyproject.toml', _ORIGIN),
-    # ADOPTED with lab-commons dd33312: `scripts/deny_rules.py` renders one narrow allow row per
+    # ADOPTED with lab-commons dd33312: `dev_lab.dev.claudesettings` renders one narrow allow row per
     # family door and tracked script entry point, and the Codex rules from the same table; the allow
-    # test holds both files current and the block between its measured floor and headroom.
+    # test holds both files current.
     'AUTO-MODE-RUNS-THE-DOORS': (_ALLOW, _GUARD_RULES, '.codex/rules/family-doors.rules'),
     # The subagent-scoped deny row SUBAGENT-NO-PUSH ships from `scripts/deny_rules.py` and is pinned by
     # name in `_GUARD`; it is the half of MAIN-SESSION-PUBLISHES this repo can refuse: a subagent's
