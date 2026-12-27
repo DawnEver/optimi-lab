@@ -13,8 +13,8 @@ wheels = [
 
 [[package]]
 name = "ai-lab"
-version = "0.0.1.dev856+g7d934ffcc"
-source = { git = "https://github.com/DawnEver/ai-lab.git#7d934ffccdc12285672c85d03c4cb5c8c6cf39c5" }
+version = "0.0.1.dev858+g51afa82c6"
+source = { git = "https://github.com/DawnEver/ai-lab.git#51afa82c62bb245a7f619fe41a766978f50a03e6" }
 dependencies = [
     { name = "lab-commons", extra = ["paths"] },
 ]
@@ -501,8 +501,8 @@ wheels = [
 
 [[package]]
 name = "lab-commons"
-version = "0.3.1.dev2379+g312d024bc"
-source = { git = "https://github.com/DawnEver/lab-commons.git#312d024bcc3740ff77498e183419e32b16bd86d2" }
+version = "0.3.1.dev2381+g073665bf6"
+source = { git = "https://github.com/DawnEver/lab-commons.git#073665bf6fffe6ea653b3059eac220671bf0a1b5" }
 
 [package.optional-dependencies]
 io = [
@@ -664,7 +664,7 @@ wheels = [
 [[package]]
 name = "numerics-lab"
 version = "0.1.0"
-source = { git = "https://github.com/DawnEver/numerics-lab.git#159a3c0632793ed1218ecf08efa495135ab8576e" }
+source = { git = "https://github.com/DawnEver/numerics-lab.git#2f7b6c5166e5d43f0dcd97b2fd15d08cc8336190" }
 dependencies = [
     { name = "numpy" },
     { name = "scipy" },
