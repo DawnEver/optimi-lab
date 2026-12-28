@@ -523,7 +523,7 @@ units = [
 [[package]]
 name = "learn-lab"
 version = "0.1.0"
-source = { git = "https://github.com/DawnEver/learn-lab.git#06064fdd09d6a77d8ccb506b82c6a76dc7931e67" }
+source = { git = "https://github.com/DawnEver/learn-lab.git#b7d2e89fbc2f3f899a1583e5f780d0bfbfc43c0b" }
 dependencies = [
     { name = "numerics-lab" },
     { name = "numpy" },
@@ -664,7 +664,7 @@ wheels = [
 [[package]]
 name = "numerics-lab"
 version = "0.1.0"
-source = { git = "https://github.com/DawnEver/numerics-lab.git#ba35b2c4858f2dabd67284f7e0e7e5eb3721456a" }
+source = { git = "https://github.com/DawnEver/numerics-lab.git#b018b67a8acbf9655078a21214d2761441ca443d" }
 dependencies = [
     { name = "numpy" },
     { name = "scipy" },
