@@ -501,8 +501,8 @@ wheels = [
 
 [[package]]
 name = "lab-commons"
-version = "0.3.1.dev2424+g17bcc3e1f"
-source = { git = "https://github.com/DawnEver/lab-commons.git#17bcc3e1ff18bd60939e488a945f18efdf06ba6c" }
+version = "0.3.1.dev2427+g3f1dd245d"
+source = { git = "https://github.com/DawnEver/lab-commons.git#3f1dd245dee1b2b3d86fb0a9293a6b95e9605253" }
 
 [package.optional-dependencies]
 io = [
@@ -523,7 +523,7 @@ units = [
 [[package]]
 name = "learn-lab"
 version = "0.1.0"
-source = { git = "https://github.com/DawnEver/learn-lab.git#0b3680189c3d6cb7a4ccd57eff4931cf0e539950" }
+source = { git = "https://github.com/DawnEver/learn-lab.git#731be41c2e96743238c86cd4d910432f5919cf84" }
 dependencies = [
     { name = "numerics-lab" },
     { name = "numpy" },
