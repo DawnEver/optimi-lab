@@ -523,7 +523,7 @@ units = [
 [[package]]
 name = "learn-lab"
 version = "0.1.0"
-source = { git = "https://github.com/DawnEver/learn-lab.git#914e6fee07f0dd3af86e553eda59ba20ca8e892e" }
+source = { git = "https://github.com/DawnEver/learn-lab.git#0b3680189c3d6cb7a4ccd57eff4931cf0e539950" }
 dependencies = [
     { name = "numerics-lab" },
     { name = "numpy" },
